@@ -1,108 +1,72 @@
-import pytest
-from fastapi.testclient import TestClient
-from backend.app.main import app
+from backend.app.api.routes.tasks import orchestrator
 
-@pytest.fixture
-def client():
-    return TestClient(app)
+BASE = "/api/v1/tasks"
 
-def test_task_run_lifecycle_and_conflict(client):
-    client.post("/api/v1/auth/demo-login", json={"principal_id": "usr_operator_01"})
 
-    # 1. Create task
-    res = client.post("/api/v1/tasks", json={
-        "title": "Extended Task Run Test",
-        "prompt": "General inspection of electrical subsystem",
-    })
-    assert res.status_code == 202
-    task_id = res.json()["task_id"]
+def test_task_retry_and_idempotency(client, login, investigation, wait_for_case, repo):
+    login()
+    body = {**investigation, "request_maintenance": False}
+    headers = {"Idempotency-Key": "one-inspection-only"}
+    first = wait_for_case(client.post(BASE, json=body, headers=headers))
+    assert first["status"] == "COMPLETED"
+    duplicate = client.post(BASE, json=body, headers=headers)
+    assert duplicate.json()["task_id"] == first["task_id"]
+    assert len(repo.list("tasks")) == 1
+    assert client.post(BASE, json=investigation, headers=headers).status_code == 409
+    retry = wait_for_case(client.post(f"{BASE}/{first['task_id']}/run", json={}))
+    assert retry["attempt"] == 2 and retry["previous_task_id"] == first["task_id"]
+    assert first["trace_id"] != retry["trace_id"]
 
-    # Reset status to QUEUED in repository to simulate async task execution queue
-    from backend.app.repositories.base import get_repository
-    repo = get_repository()
-    repo.update("tasks", task_id, {"status": "QUEUED"})
 
-    # 2. Run the queued task
-    res_run = client.post(f"/api/v1/tasks/{task_id}/run")
-    assert res_run.status_code == 200
-    data = res_run.json()
-    assert data["status"] in ["AWAITING_APPROVAL", "COMPLETED"]
+def test_unresolved_task_can_be_revised_without_overwriting_history(
+    client, login, investigation, wait_for_case
+):
+    login()
+    before = wait_for_case(
+        client.post(
+            BASE,
+            json={
+                **investigation,
+                "prompt": "Review INC-777 on P-204 using the current procedure.",
+                "incident_id": "INC-777",
+            },
+        )
+    )
+    assert before["status"] == "NEEDS_INPUT"
+    base = f"{BASE}/{before['task_id']}"
+    after = wait_for_case(client.post(base + "/revise", json=investigation))
+    assert after["previous_task_id"] == before["task_id"] and after["status"] == "AWAITING_APPROVAL"
+    assert client.get(base).json()["status"] == "NEEDS_INPUT"
+    assert "FOLLOW_UP_CREATED" in {
+        event["event_type"] for event in client.get(base + "/events").json()
+    }
 
-    # 3. Attempting to run an already completed task causes 409 Conflict
-    if data["status"] == "COMPLETED":
-        res_re_run = client.post(f"/api/v1/tasks/{task_id}/run")
-        assert res_re_run.status_code == 409
-        assert res_re_run.json()["error"]["code"] == "STATE_CONFLICT"
 
-def test_task_cancel_lifecycle(client):
-    client.post("/api/v1/auth/demo-login", json={"principal_id": "usr_operator_01"})
+def test_task_cancel_queued_and_resume_sweep(client, login, investigation, monkeypatch, repo):
+    login()
+    monkeypatch.setattr(orchestrator, "schedule", lambda _: None)
+    row = client.post(BASE, json=investigation).json()
+    url = f"{BASE}/{row['task_id']}"
+    assert row["status"] == "QUEUED"
+    assert client.post(url + "/cancel", json={}).json()["status"] == "CANCELLED"
+    orchestrator.execute_task_pipeline(row["task_id"])
+    assert repo.get("tasks", row["task_id"])["status"] == "CANCELLED"
+    assert client.post(url + "/cancel", json={}).status_code == 409
 
-    # 1. Create task with maintenance prompt so it transitions to AWAITING_APPROVAL (non-terminal)
-    res = client.post("/api/v1/tasks", json={
-        "title": "Task To Cancel",
-        "prompt": "Urgent pump maintenance required for bearing overheating",
-        "incident_id": "INC-204"
-    })
-    assert res.status_code == 202
-    task_id = res.json()["task_id"]
 
-    # Confirm it is non-terminal (AWAITING_APPROVAL)
-    res_get = client.get(f"/api/v1/tasks/{task_id}")
-    assert res_get.json()["status"] == "AWAITING_APPROVAL"
-
-    # 2. Cancel the pending task
-    res_cancel = client.post(f"/api/v1/tasks/{task_id}/cancel")
-    assert res_cancel.status_code == 200
-    assert res_cancel.json()["status"] == "CANCELLED"
-
-    # 3. Trying to cancel an already cancelled task yields 409 Conflict
-    res_cancel_again = client.post(f"/api/v1/tasks/{task_id}/cancel")
-    assert res_cancel_again.status_code == 409
-    assert res_cancel_again.json()["error"]["code"] == "STATE_CONFLICT"
-
-def test_task_events_timeline(client):
-    client.post("/api/v1/auth/demo-login", json={"principal_id": "usr_operator_01"})
-
-    # Create task
-    res = client.post("/api/v1/tasks", json={
-        "title": "Events Timeline Test",
-        "prompt": "Investigate P-204 cavitation",
-        "incident_id": "INC-204"
-    })
-    assert res.status_code == 202
-    task_id = res.json()["task_id"]
-
-    # Run task
-    client.post(f"/api/v1/tasks/{task_id}/run")
-
-    # Get events
-    res_events = client.get(f"/api/v1/tasks/{task_id}/events")
-    assert res_events.status_code == 200
-    events = res_events.json()
-    assert isinstance(events, list)
-    assert len(events) >= 1
-    event_types = [e["event_type"] for e in events]
-    assert "TASK_CREATED" in event_types
-
-def test_list_tasks_tenant_and_role_scoping(client):
-    # Log in as operator
-    client.post("/api/v1/auth/demo-login", json={"principal_id": "usr_operator_01"})
-    res_create = client.post("/api/v1/tasks", json={
-        "title": "Operator Listed Task",
-        "prompt": "Operator investigating subsystem anomaly",
-    })
-    assert res_create.status_code == 202
-    created_id = res_create.json()["task_id"]
-
-    # List tasks as operator: must include the created task
-    res_list = client.get("/api/v1/tasks")
-    assert res_list.status_code == 200
-    tasks = res_list.json()
-    assert any(t["task_id"] == created_id for t in tasks)
-
-    # Log in as supervisor: supervisor sees tasks in their tenant
-    client.post("/api/v1/auth/demo-login", json={"principal_id": "usr_supervisor_01"})
-    res_sup = client.get("/api/v1/tasks")
-    assert res_sup.status_code == 200
-    sup_tasks = res_sup.json()
-    assert any(t["task_id"] == created_id for t in sup_tasks)
+def test_task_events_timeline_and_role_scoping(client, login, pending):
+    path = f"{BASE}/{pending['task_id']}"
+    assert client.post(path + "/run", json={}).status_code == 409
+    events = client.get(path + "/events").json()
+    assert {e["event_type"] for e in events} >= {
+        "TASK_CREATED",
+        "HIGHWAY_ROUTE_RESOLVED",
+        "TASK_PLANNED",
+        "EVIDENCE_ASSEMBLED",
+        "VERIFICATION_COMPLETED",
+        "APPROVAL_REQUESTED",
+    }
+    login("auditor")
+    assert client.get(BASE).json()[0]["redacted"] is True
+    assert not client.get(path).json().get("result")
+    assert client.post(path + "/cancel", json={}).status_code == 403

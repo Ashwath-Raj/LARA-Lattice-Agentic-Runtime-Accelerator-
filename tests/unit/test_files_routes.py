@@ -1,80 +1,61 @@
-import io
+import os
+
 import pytest
-from fastapi.testclient import TestClient
-from backend.app.main import app
 
-@pytest.fixture
-def client():
-    return TestClient(app)
+from backend.app.core.config import settings
 
-def test_file_upload_and_download(client):
-    client.post("/api/v1/auth/demo-login", json={"principal_id": "usr_operator_01"})
 
-    file_content = b"Simulated log file contents for vibration analysis"
-    file = io.BytesIO(file_content)
+def upload(client, content=b"simple synthetic field note", mime="text/plain", name="report.txt"):
+    return client.post("/api/v1/files/upload", files={"file": (name, content, mime)})
 
-    res = client.post(
-        "/api/v1/files/upload",
-        files={"file": ("vibration_log.txt", file, "text/plain")}
-    )
-    assert res.status_code == 201
-    data = res.json()
-    assert "file_id" in data
-    assert data["filename"] == "vibration_log.txt"
-    assert data["size_bytes"] == len(file_content)
-    file_id = data["file_id"]
 
-    # Download the file
-    res_down = client.get(f"/api/v1/files/{file_id}/download")
-    assert res_down.status_code == 200
-    assert res_down.content == file_content
-    assert "vibration_log.txt" in res_down.headers.get("Content-Disposition", "")
+def test_file_upload_and_download(client, login, tmp_path):
+    login()
+    reply = upload(client, name="../report.txt")
+    assert reply.status_code == 201
+    info = reply.json()
+    assert "storage_uri" not in info and "excerpt" not in info
+    assert info["filename"] == "report.txt" and info["extraction"] == "text_excerpt"
+    path = tmp_path / "uploads" / info["file_id"]
+    if os.name == "posix":
+        assert path.stat().st_mode & 0o777 == 0o600
+    url = "/api/v1/files/" + info["file_id"] + "/download"
+    downloaded = client.get(url)
+    assert downloaded.content == b"simple synthetic field note"
+    assert downloaded.headers["content-disposition"].startswith("attachment")
+    path.write_bytes(b"modified")
+    assert client.get(url).status_code == 503
 
-def test_file_upload_rejected_disallowed_mime(client):
-    client.post("/api/v1/auth/demo-login", json={"principal_id": "usr_operator_01"})
 
-    file = io.BytesIO(b"MZ\x90\x00\x03\x00\x00\x00")
-    res = client.post(
-        "/api/v1/files/upload",
-        files={"file": ("malicious.exe", file, "application/x-dosexec")}
-    )
-    assert res.status_code == 422
-    assert res.json()["error"]["code"] == "VALIDATION_FAILED"
+@pytest.mark.parametrize(
+    ("mime", "data"),
+    [
+        ("text/html", b"<html>"),
+        ("image/png", b"text"),
+        ("application/json", b"{"),
+        ("application/pdf", b"not pdf"),
+        ("text/plain", b""),
+    ],
+)
+def test_file_upload_rejects_unsupported_or_invalid_data(client, login, mime, data):
+    login()
+    assert upload(client, data, mime).status_code == 422
 
-def test_file_upload_rejected_oversized(client, monkeypatch):
-    from backend.app.core.config import settings
-    monkeypatch.setattr(settings, "MAX_UPLOAD_SIZE_BYTES", 50)
 
-    client.post("/api/v1/auth/demo-login", json={"principal_id": "usr_operator_01"})
-    file = io.BytesIO(b"A" * 100)
-    res = client.post(
-        "/api/v1/files/upload",
-        files={"file": ("large_log.txt", file, "text/plain")}
-    )
-    assert res.status_code == 422
-    assert "exceeds maximum" in res.json()["error"]["message"]
+def test_file_upload_rejected_oversized(client, login, monkeypatch):
+    login()
+    monkeypatch.setattr(settings, "MAX_UPLOAD_SIZE_BYTES", 1024)
+    assert upload(client, b"a" * 1025).status_code == 422
+    assert upload(client, b"a" * 70000).status_code == 413
 
-def test_file_download_cross_tenant_isolation(client):
-    client.post("/api/v1/auth/demo-login", json={"principal_id": "usr_operator_01"})
-    file = io.BytesIO(b"Secret tenant content")
-    res = client.post(
-        "/api/v1/files/upload",
-        files={"file": ("secret.txt", file, "text/plain")}
-    )
-    assert res.status_code == 201
-    file_id = res.json()["file_id"]
 
-    # Manually change tenant of file to alien-corp in repository
-    from backend.app.repositories.base import get_repository
-    repo = get_repository()
-    repo.update("files", file_id, {"tenant_id": "alien-corp"})
-
-    # Operator from demo-enterprise attempts to download
-    res_down = client.get(f"/api/v1/files/{file_id}/download")
-    assert res_down.status_code == 404
-    assert res_down.json()["error"]["code"] == "NOT_FOUND"
-
-def test_file_download_nonexistent(client):
-    client.post("/api/v1/auth/demo-login", json={"principal_id": "usr_operator_01"})
-    res = client.get("/api/v1/files/fil_nonexistent99/download")
-    assert res.status_code == 404
+def test_file_download_ownership_and_tenant_isolation(client, login, repo):
+    login()
+    meta = upload(client).json()
+    url = "/api/v1/files/" + meta["file_id"] + "/download"
+    login("supervisor")
+    assert client.get(url).status_code == 404
+    login()
+    repo.update("files", meta["file_id"], {"tenant_id": "foreign"})
+    assert client.get(url).status_code == 404
+    assert client.get("/api/v1/files/nonexistent/download").status_code == 404
