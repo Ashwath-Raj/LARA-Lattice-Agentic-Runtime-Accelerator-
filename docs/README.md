@@ -8,6 +8,7 @@
 | Understand the Information Highways, specialists and human review | [Runtime and governance](RUNTIME.md) |
 | Set up local or hosted AI, choose a store or deploy a container | [Deployment](DEPLOYMENT.md) |
 | Import operational records and create separate accounts | [Workspace setup](WORKSPACES.md) and [input contract](../contracts/workspace.schema.json) |
+| Verify a build, run an exported container or prepare a release | [CI and delivery](CI_CD.md) and [release checklist](../checklists/RELEASE_AND_DEMO.md) |
 | Integrate a client | [OpenAPI JSON](../contracts/openapi.json) or [YAML](../contracts/openapi.yaml) |
 | Work on the interface | [Bright Lattice](../DESIGN.md), [workbench design](WORKBENCH_DESIGN.md), [running workbench](screens/workbench.png) and [route map](screens/highways.png) |
 
@@ -26,6 +27,8 @@ Update typed endpoint schemas alongside the client. Run `.venv/bin/python -m scr
 ## Package a clean release
 
 With Python 3.12+, Git and Node.js 24 installed, commit the intended changes and run `python3 -m scripts.package_release ../LARA-portable.zip`. Use an unused output path. This builds the browser app in an isolated copy of HEAD, includes a `REVISION` file and prints a SHA-256 checksum. The generated `MANIFEST.json` records the byte length and SHA-256 digest of every other file in the ZIP. The package contains tracked sources, the fresh static build and this release metadata. Review tracked content before sharing. Uncommitted edits, local data, model weights and installed dependencies stay outside the archive. The recipient extracts `LARA/` and starts `python3 run.py`. Python packages are still installed on first use. Node is only needed to rebuild the frontend.
+
+To check your local package, use `python3 -m scripts.verify_release ../LARA-portable.zip --revision "$(git rev-parse HEAD)"`. For a GitHub build, use the [delivery guide](CI_CD.md) to verify provenance and download the image or ZIP.
 
 ## Original design and project history
 

@@ -4,6 +4,9 @@
 
 <h1 align="center">LARA</h1>
 <p align="center"><strong>Lattice Agentic Runtime Accelerator</strong></p>
+<p align="center">
+  <a href="https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/actions/workflows/portable-build.yml"><img src="https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/actions/workflows/portable-build.yml/badge.svg?branch=main" alt="CI and delivery on main"></a>
+</p>
 
 <p align="center">
   <a href="#start-locally">Quickstart</a> ·
@@ -11,6 +14,7 @@
   <a href="docs/RUNTIME.md">Architecture</a> ·
   <a href="docs/DEPLOYMENT.md">Deployment</a> ·
   <a href="contracts/openapi.yaml">API</a> ·
+  <a href="docs/CI_CD.md">Builds and releases</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
@@ -21,6 +25,8 @@ Run the whole workbench locally with **Ollama, SQLite and private files**. No cl
 [![The LARA workbench showing a completed inspection, a pending incident review and the local Gemma runtime](docs/screens/workbench.png)](docs/screens/README.md)
 
 ## Start locally
+
+For a prebuilt download, choose a successful [main build](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/actions/workflows/portable-build.yml?query=branch%3Amain). Follow the [verification and installation guide](docs/CI_CD.md#download-and-verify) for the portable ZIP or Linux AMD64 container. To build from source, use one of the following options.
 
 **With Docker Compose 2.24+**, run this command from the project root to explore the seeded cases using deterministic rules and zero model calls.
 

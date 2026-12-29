@@ -4,6 +4,8 @@ The portable unit is one ASGI web process, a record store, a private attachment 
 
 ## Choose a starting point
 
+Already have a GitHub build? [Verify the ZIP or load the checked image](CI_CD.md#download-and-verify) before configuring the runtime. The prebuilt image contains the base drivers. Build from source for optional storage SDKs.
+
 | Target | Start in the project root | Persistent state |
 | --- | --- | --- |
 | Laptop or single private host | `python3 run.py` | `.lara/` and the computer's Ollama installation |

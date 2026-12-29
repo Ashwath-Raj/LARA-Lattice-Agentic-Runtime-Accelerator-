@@ -4,6 +4,7 @@ Record the revision, profile and observed results for each release. Use a clean 
 
 ## Build and package
 
+- [ ] Confirm all four CI jobs passed for the intended commit. For a GitHub delivery, [verify both artifacts and their attestations](../docs/CI_CD.md#download-and-verify). Check the draft targets that commit before publication.
 - [ ] Review the diff and confirm that secrets, real records, local databases, exports and model files are absent.
 - [ ] Build the workbench with `python3 run.py --build-only`. Check the [API and workspace contracts](../contracts/) against the committed schemas.
 - [ ] Choose the delivery target. For a ZIP, follow the [packaging guide](../docs/README.md#package-a-clean-release) and retain the checksum and `REVISION`. For a container, build the required [driver set](../docs/DEPLOYMENT.md#choose-records-and-attachments-separately).

@@ -32,9 +32,10 @@ Install the development tools in the virtual environment created by the launcher
 ```sh
 .venv/bin/python -m ruff check backend/app scripts tests run.py
 .venv/bin/python -m ruff format --check backend/app scripts tests run.py
+.venv/bin/python -m pytest -q --ignore=tests/integration/test_live_goboxd_vm.py
 .venv/bin/python -m scripts.export_contracts
 git diff -- contracts/
-(cd frontend && npm run lint && npm run format:check && npm run build)
+(cd frontend && npm run lint && npm run format:check && npm test && npm run build)
 ```
 
 Review generated changes when editing public schemas. Commit them alongside the implementation and any client changes. The exporter uses an isolated profile. For focused regression coverage, Python uses `.venv/bin/python -m pytest` and the browser project uses `npm test` in `frontend/`. The live sandbox requires separate infrastructure and explicit opt-in.
@@ -46,6 +47,6 @@ Review generated changes when editing public schemas. Commit them alongside the 
 
 ## Build and release
 
-The [portable build workflow](.github/workflows/portable-build.yml) checks pull requests to `main` and pushes to `main`. It checks Python, contract drift, frontend style, TypeScript compilation, ZIP creation, both Compose profiles and the base image. It needs no model or deployment credentials. It does not run the application test suites or deploy services.
+The [CI workflow](.github/workflows/portable-build.yml) checks pull requests and pushes to `main`. It runs the isolated Python and browser suites, exercises optional adapters with fixtures, checks generated contracts, verifies the ZIP and starts a container from the exported image. It needs no model or deployment credentials.
 
-For same-repository pull requests, GitHub Actions retains a review ZIP for seven days. Check `REVISION` against the workflow checkout, which can be a temporary merge commit for a PR. Build a release from the intended committed revision using the [packaging guide](docs/README.md#package-a-clean-release) and [release checklist](checklists/RELEASE_AND_DEMO.md).
+For same-repository pull requests, GitHub Actions retains a review ZIP for seven days. Its `REVISION` can be a temporary merge commit. After merging, use the [delivery and release guide](docs/CI_CD.md) to verify the main build and stage a draft. Use the [release checklist](checklists/RELEASE_AND_DEMO.md) before publication.
