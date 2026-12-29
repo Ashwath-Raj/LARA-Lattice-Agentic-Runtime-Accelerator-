@@ -1,51 +1,106 @@
-from typing import List, Dict, Any, Optional
-from fastapi import APIRouter, Depends, Query
-from backend.app.schemas.api import RouteResolveResponse, RoutePreviewRequest, GraphSummaryResponse
+from typing import Literal
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+
+from backend.app.schemas.api import RoutePreviewRequest, GraphSummaryResponse
 from backend.app.services.highways import HighwayResolver
+from backend.app.services.planning import make_plan, Purpose
+from backend.app.services.access import require_task, can_read_work
+from backend.app.services.audit import AuditService
 from backend.app.core.dependencies import get_current_principal
+from backend.app.core.errors import PolicyDeniedError
 from backend.app.domain.models import Principal
 
 router = APIRouter(prefix="/graph", tags=["graph"])
 highways = HighwayResolver()
 
+
+class Preview(RoutePreviewRequest):
+    purpose: Purpose | None = None
+    request_maintenance: bool | None = None
+    attachments: bool = False
+
+
+class Availability(BaseModel):
+    enabled: bool
+    graph_version: int = Field(ge=1)
+    reason: str = Field(min_length=8, max_length=300)
+
+
 @router.get("/summary", response_model=GraphSummaryResponse)
-def get_graph_summary(principal: Principal = Depends(get_current_principal)):
+def summary(principal: Principal = Depends(get_current_principal)):
     return highways.get_summary(principal)
 
-@router.get("/nodes", response_model=List[Dict[str, Any]])
-def get_graph_nodes(
-    type: Optional[str] = Query(default=None, description="Filter by node type (e.g. source, tool, agent)"),
-    principal: Principal = Depends(get_current_principal)
-):
-    return highways.get_nodes(principal, node_type=type)
 
-@router.get("/edges", response_model=List[Dict[str, Any]])
-def get_graph_edges(principal: Principal = Depends(get_current_principal)):
+@router.get("/nodes")
+def nodes(type: str | None = None, principal: Principal = Depends(get_current_principal)):
+    return highways.get_nodes(principal, type)
+
+
+@router.get("/edges")
+def edges(principal: Principal = Depends(get_current_principal)):
     return highways.get_edges(principal)
 
-@router.get("/routes/resolve", response_model=RouteResolveResponse)
-def resolve_route(task_id: str, principal: Principal = Depends(get_current_principal)):
-    result = highways.resolve_routes(principal, task_id)
-    return RouteResolveResponse(
-        task_id=result["task_id"],
-        principal_id=result["principal_id"],
-        permitted_sources=result["permitted_sources"],
-        permitted_tools=result["permitted_tools"],
-        selected_path=result["selected_path"],
-        alternative_paths=result["alternative_paths"],
-        excluded_candidates=result["excluded_candidates"],
-        score_components=result["score_components"],
-        graph_version=result["graph_version"]
+
+@router.get("/routes/resolve")
+def resolve(task_id: str, principal: Principal = Depends(get_current_principal)):
+    task = require_task(highways.repo, principal, task_id)
+    if not can_read_work(principal, task):
+        raise PolicyDeniedError("The investigation is outside your operational scope")
+    plan = make_plan(
+        task["prompt"],
+        incident_id=task.get("incident_id"),
+        asset_id=task.get("asset_id"),
+        purpose=task.get("purpose"),
+        attachments=bool(task.get("attachment_ids")),
+        request_maintenance=task.get("request_maintenance"),
     )
+    return highways.resolve_routes(principal, task_id, plan=plan)
+
 
 @router.post("/routes/preview")
-def preview_route(req: RoutePreviewRequest, principal: Principal = Depends(get_current_principal)):
-    return highways.preview_route(
-        principal=principal,
-        intent=req.intent,
-        required_capabilities=req.required_capabilities
+def preview(req: Preview, principal: Principal = Depends(get_current_principal)):
+    result = highways.preview_route(principal=principal, **req.model_dump())
+    AuditService().record_event(
+        "ROUTE_PREVIEWED",
+        principal.principal_id,
+        tenant_id=principal.tenant_id,
+        action="graph.preview",
+        details={
+            "route_id": result["route_id"],
+            "status": result["status"],
+            "graph_version": result["graph_version"],
+        },
     )
+    return result
+
 
 @router.get("/version")
-def get_graph_version(principal: Principal = Depends(get_current_principal)):
+def version(principal: Principal = Depends(get_current_principal)):
     return highways.get_version(principal)
+
+
+@router.get("/catalogue")
+def catalogue(principal: Principal = Depends(get_current_principal)):
+    if "runtime_admin" not in principal.roles:
+        raise PolicyDeniedError("Administrator role required")
+    meta, nodes, edges, _ = highways._snapshot(principal)
+    available = [
+        n for n in nodes if n["status"] == "ACTIVE" and n.get("classification") == "INTERNAL"
+    ]
+    ids = {n["node_id"] for n in available}
+    return {
+        "version": meta["version"],
+        "nodes": available,
+        "edges": [e for e in edges if e["source_node"] in ids and e["target_node"] in ids],
+    }
+
+
+@router.post("/{kind}/{key}/availability")
+def set_availability(
+    kind: Literal["nodes", "edges"],
+    key: str,
+    req: Availability,
+    principal: Principal = Depends(get_current_principal),
+):
+    return highways.set_enabled(principal, kind, key, req.enabled, req.graph_version, req.reason)

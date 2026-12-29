@@ -132,7 +132,7 @@ class RouteResolveResponse(BaseModel):
 
 
 class RoutePreviewRequest(BaseModel):
-    intent: str = Field(min_length=3, max_length=500)
+    intent: str = Field(min_length=3, max_length=4000)
     required_capabilities: Optional[List[str]] = None
 
 

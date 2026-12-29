@@ -1,210 +1,370 @@
-import uuid
-import networkx as nx
-from typing import Dict, Any, List, Optional, Set
-from backend.app.domain.models import Principal, PolicyDecisionEnum
-from backend.app.services.policy import PolicyEngine
-from backend.app.repositories.base import get_repository
+"""Permission-filtered, bounded traversal of the actual workflow graph."""
+
+from collections import Counter, defaultdict, deque
+from datetime import datetime, timezone
+from threading import RLock
+from time import monotonic
+from uuid import uuid4
+
+from backend.app.core.config import settings
+from backend.app.core.errors import LARAError, ConflictError, PolicyDeniedError
+from backend.app.repositories.base import get_repository, tenant_key
+from backend.app.services.audit import AuditService, now_iso
+from backend.app.services.planning import make_plan
+from backend.app.services.policy import PolicyEngine, graph_gate, valid_subject
+
+
+WEIGHTS = {
+    "relevance": 0.35,
+    "trust": 0.25,
+    "freshness": 0.20,
+    "availability": 0.10,
+    "cost_efficiency": 0.10,
+}
+# Direction in which the resolver seeks dependencies. The UI retains the original data-flow arrows.
+REVERSE = {"provides_context"}
+RELATIONSHIPS = REVERSE | {
+    "can_delegate_to",
+    "uses_skill",
+    "can_invoke",
+    "depends_on",
+    "related_to",
+}
+
+
+def _unavailable():
+    return LARAError(
+        "Cannot load a consistent route catalogue.", "ROUTE_RESOLUTION_UNAVAILABLE", 503
+    )
+
+
+def _freshness(record, now):
+    if record.get("document_status") in {"OBSOLETE", "WITHDRAWN"}:
+        return 0
+    if record.get("effective_date") and record["effective_date"] > now.date().isoformat():
+        return 0
+    if record.get("expires_at") and datetime.fromisoformat(record["expires_at"]) <= now:
+        return 0
+    ttl = record.get("freshness_ttl_seconds")
+    if ttl is None:
+        return 1
+    stamp = record.get("last_verified") or record.get("updated_at")
+    if not stamp or ttl <= 0:
+        return 0
+    age = (now - datetime.fromisoformat(stamp)).total_seconds()
+    return max(0, 1 - age / ttl) if age >= 0 else 0
+
+
+def _node_view(node):
+    return {
+        "node_id": node["node_id"],
+        "label": node["name"],
+        "type": node["type"],
+        "classification": node["classification"],
+        "capabilities": node["capabilities"],
+        "revision": node.get("revision"),
+        "effective_date": node.get("effective_date"),
+        "trust_score": node["trust_score"],
+    }
+
+
+def _edge_view(edge):
+    return {
+        "edge_id": edge["edge_id"],
+        "source": edge["source_node"],
+        "target": edge["target_node"],
+        "edge_type": edge["relationship"],
+        "weight": edge["trust_score"],
+    }
+
 
 class HighwayResolver:
-    """Dynamic Information Highway route resolver using in-process NetworkX graph index."""
-
     def __init__(self, repo=None, policy_engine=None, retrieval_engine=None):
         self.repo = repo or get_repository()
         self.policy = policy_engine or PolicyEngine(self.repo)
-        from backend.app.services.retrieval import DeterministicKnowledgeRetrievalEngine
-        self.retrieval_engine = retrieval_engine or DeterministicKnowledgeRetrievalEngine(self.repo, self.policy)
+        self.retrieval_engine = retrieval_engine
+        # Only topology is cached. Decisions and context are per principal and per request.
+        self._cache = {}
+        self._lock = RLock()
 
-    def retrieve_evidence(
-        self,
-        query: str,
-        principal: Principal,
-        task_id: Optional[str] = None,
-        purpose: str = "incident_investigation"
-    ):
-        return self.retrieval_engine.retrieve(
-            query=query,
-            principal=principal,
-            task_id=task_id,
-            purpose=purpose
-        )
+    def get_version(self, principal):
+        key = tenant_key(principal.tenant_id, "current")
+        try:
+            meta = self.repo.get("graph_meta", key)
+        except Exception:
+            raise _unavailable() from None
+        if not meta or meta.get("tenant_id") != principal.tenant_id or not meta.get("version"):
+            raise _unavailable()
+        return {**meta, "graph_version": meta["version"]}
 
-    def _build_graph(self, tenant_id: str) -> nx.DiGraph:
-        G = nx.DiGraph()
-        nodes = self.repo.list("graph_nodes", {"tenant_id": tenant_id})
-        for n in nodes:
-            G.add_node(n["node_id"], **n)
+    def _snapshot(self, principal):
+        tenant = principal.tenant_id
+        try:
+            with self._lock:
+                meta = self.get_version(principal)
+                cached = self._cache.get(tenant)
+                if (
+                    cached
+                    and cached[0]["version"] == meta["version"]
+                    and monotonic() - cached[3] < settings.GRAPH_CACHE_TTL_SECONDS
+                ):
+                    return cached[:3]
+                filters = {"tenant_id": tenant}
+                nodes = self.repo.list("graph_nodes", filters)
+                edges = self.repo.list("graph_edges", filters)
+                if (
+                    not nodes
+                    or len(nodes) > 1000
+                    or len(edges) > 4000
+                    or self.get_version(principal)["version"] != meta["version"]
+                ):
+                    raise _unavailable()
+                snapshot = (
+                    meta,
+                    sorted(nodes, key=lambda n: n["node_id"]),
+                    sorted(edges, key=lambda e: e["edge_id"]),
+                    monotonic(),
+                )
+                if len(self._cache) >= 32:
+                    self._cache.pop(next(iter(self._cache)))
+                self._cache[tenant] = snapshot
+                return snapshot[:3]
+        except Exception:
+            self._cache.pop(tenant, None)
+            raise _unavailable() from None
 
-        edges = self.repo.list("graph_edges", {"tenant_id": tenant_id})
-        for e in edges:
-            if e.get("enabled", True) and e.get("status") == "ACTIVE":
-                G.add_edge(e["source_node"], e["target_node"], **e)
-        return G
+    def _permitted(self, p, purpose, needs=None):
+        if not valid_subject(p):
+            raise PolicyDeniedError("Active identity required")
+        meta, raw_nodes, raw_edges = self._snapshot(p)
+        now = datetime.now(timezone.utc)
+        nodes, edges, excluded, decisions = {}, [], [], {}
+        hidden = False
+        for node in raw_nodes:
+            key = node["node_id"]
+            if (
+                needs is not None
+                and node["type"] != "workflow"
+                and not needs.intersection(node["capabilities"])
+            ):
+                continue
+            action = "agent.execute" if node["type"] == "agent" else node["type"] + ".access"
+            decision = self.policy.evaluate(p, action, key, purpose, {"node": node})
+            if decision.decision != "ALLOW":
+                if decision.reason_code == "RESOURCE_NOT_ACTIVE":
+                    excluded.append(
+                        {
+                            "node_id": key,
+                            "reason_code": "SUPERSEDED_REVISION"
+                            if node.get("status") == "OBSOLETE"
+                            else "DISABLED",
+                            "revision": node.get("revision"),
+                        }
+                    )
+                elif node["type"] == "source" and purpose in node["purposes"]:
+                    hidden = True
+                continue
+            freshness = _freshness(node, now)
+            if not freshness:
+                excluded.append({"node_id": key, "reason_code": "STALE_OR_NOT_EFFECTIVE"})
+                continue
+            nodes[key] = {**node, "freshness": freshness}
+            decisions[key] = decision
+        if hidden:
+            excluded.append(
+                {
+                    "reason_code": "RESTRICTED_SOURCE",
+                    "message": "A restricted source was excluded by access policy.",
+                }
+            )
+        for edge in raw_edges:
+            if (
+                edge.get("source_node") not in nodes
+                or edge.get("target_node") not in nodes
+                or edge.get("relationship") not in RELATIONSHIPS
+                or not edge.get("enabled")
+                or graph_gate(p, edge, purpose)
+            ):
+                continue
+            freshness = _freshness(edge, now)
+            if freshness:
+                edges.append({**edge, "freshness": freshness})
+        return meta, nodes, edges, decisions, excluded
 
-    def resolve_routes(
-        self,
-        principal: Principal,
-        task_id: str,
-        purpose: str = "incident_investigation"
-    ) -> Dict[str, Any]:
-        G = self._build_graph(principal.tenant_id)
-        meta = self.repo.get("graph_meta", "current") or {"version": 1}
-        graph_version = meta.get("version", 1)
-
-        permitted_sources: List[str] = []
-        permitted_tools: List[str] = []
-        excluded_candidates: List[Dict[str, Any]] = []
-
-        # 1. Filter nodes based on principal and policy
-        for node_id, data in G.nodes(data=True):
-            node_type = data.get("type")
-            action = f"{node_type}.access"
-            decision = self.policy.evaluate(principal, action, node_id, purpose)
-
-            if decision.decision == PolicyDecisionEnum.ALLOW:
-                if node_type == "source":
-                    permitted_sources.append(node_id)
-                elif node_type == "tool":
-                    permitted_tools.append(node_id)
-            else:
-                excluded_candidates.append({
-                    "node_id": node_id,
-                    "reason_code": decision.reason_code,
-                    "policy_id": decision.policy_id
-                })
-
-        # 2. Build permitted paths for workflow execution
-        workflow_id = "workflow:incident-investigation"
-        selected_path: List[str] = []
-        alternative_paths: List[List[str]] = []
-
-        if workflow_id in G:
-            selected_path = [workflow_id]
-            for agent_id in ["agent:research", "agent:analysis", "agent:verification"]:
-                if agent_id in G and self.policy.evaluate(principal, "agent.execute", agent_id, purpose).decision == PolicyDecisionEnum.ALLOW:
-                    selected_path.append(agent_id)
-            # Add permitted primary sources to selected path
-            for src in permitted_sources:
-                selected_path.append(src)
-
-            # Build alternative candidate paths with other permitted nodes
-            if len(permitted_sources) > 3:
-                alt = [workflow_id, "agent:research", "agent:analysis", "agent:verification"] + permitted_sources[3:6]
-                alternative_paths.append(alt)
-
-
-        # 3. Deterministic score calculation derived from graph metadata
-        # Score = 0.35 * relevance + 0.25 * trust + 0.20 * freshness + 0.10 * availability + 0.10 * cost_efficiency
-        avg_trust = 0.95
-        if permitted_sources:
-            trust_scores = []
-            for src_id in permitted_sources:
-                n = G.nodes[src_id] if src_id in G else {}
-                trust_scores.append(n.get("trust_score", 0.90))
-            avg_trust = sum(trust_scores) / len(trust_scores)
-
-        relevance = min(1.0, 0.70 + (0.05 * len(permitted_sources)))
-        trust = round(avg_trust, 3)
-        freshness = 0.90
-        availability = 1.0 if len(permitted_sources) > 0 else 0.50
-        cost_efficiency = round(1.0 - (0.02 * len(selected_path)), 3)
-
-        score_components = {
-            "relevance": round(relevance, 3),
+    @staticmethod
+    def _candidate(capability, path, links, nodes, required):
+        records = [nodes[n] for n in path] + links
+        trust = min(r["trust_score"] for r in records)
+        latency = sum(r.get("latency_ms", 0) for r in records)
+        scores = {
+            "relevance": 1 if capability in required else 0.75,
             "trust": trust,
-            "freshness": freshness,
-            "availability": availability,
-            "cost_efficiency": cost_efficiency
+            "freshness": min(r["freshness"] for r in records),
+            "availability": min(r.get("availability_score", 1) for r in records),
+            "cost_efficiency": 1 / (1 + latency / 500 + len(links) * 0.05),
+        }
+        scores = {k: round(max(0, min(1, v)), 4) for k, v in scores.items()}
+        return {
+            "capability": capability,
+            "path": path,
+            "edge_ids": [e["edge_id"] for e in links],
+            "score_components": scores,
+            "score": round(sum(scores[k] * w for k, w in WEIGHTS.items()), 4),
         }
 
-        # Filter excluded_candidates to not leak restricted resource metadata
-        sanitized_excluded = []
-        for exc in excluded_candidates:
-            # Only reveal node_id and safe reason_code, no sensitive payload
-            sanitized_excluded.append({
-                "node_id": exc["node_id"],
-                "reason_code": exc["reason_code"]
-            })
-
-        route_id = f"route_{uuid.uuid4().hex[:12]}"
+    def resolve_routes(self, principal, task_id, purpose="incident_investigation", *, plan=None):
+        plan = plan or make_plan(
+            "Investigate operational incident and draft maintenance", purpose=purpose
+        )
+        needs = set(plan.required_capabilities + plan.optional_capabilities)
+        meta, nodes, edges, decisions, excluded = self._permitted(principal, plan.purpose, needs)
+        adjacency = defaultdict(list)
+        for edge in edges:
+            start, end = edge["source_node"], edge["target_node"]
+            if edge["relationship"] in REVERSE:
+                start, end = end, start
+            adjacency[start].append((end, edge))
+        candidates = defaultdict(list)
+        queue = deque()
+        if plan.workflow_id in nodes and not plan.blocked_action:
+            queue.append(([plan.workflow_id], []))
+        explored = 0
+        while queue and explored < settings.GRAPH_MAX_PATHS:
+            path, links = queue.popleft()
+            explored += 1
+            node = nodes[path[-1]]
+            for capability in sorted(set(node["capabilities"]) & needs):
+                candidate = self._candidate(
+                    capability, path, links, nodes, plan.required_capabilities
+                )
+                candidates[capability].append(candidate)
+            if len(links) >= settings.GRAPH_MAX_DEPTH:
+                continue
+            for target, edge in adjacency[path[-1]]:
+                if target not in path and len(queue) + explored < settings.GRAPH_MAX_PATHS:
+                    queue.append((path + [target], links + [edge]))
+        selected, alternatives = [], []
+        for cap in plan.required_capabilities + plan.optional_capabilities:
+            options = sorted(
+                candidates[cap], key=lambda c: (-c["score"], len(c["path"]), c["path"])
+            )
+            if options:
+                selected.append(options[0])
+                alternatives.extend(options[1:])
+        missing = [cap for cap in plan.required_capabilities if not candidates[cap]]
+        chosen = list(dict.fromkeys(n for candidate in selected for n in candidate["path"]))
+        chosen_edges = {e for item in selected for e in item["edge_ids"]}
+        other_edges = {e for item in alternatives for e in item["edge_ids"]} - chosen_edges
+        other_nodes = {n for item in alternatives for n in item["path"]} - set(chosen)
+        if plan.blocked_action:
+            excluded = [{"reason_code": "PHYSICAL_ACTUATION_UNSUPPORTED"}]
+        if queue:
+            excluded.append({"reason_code": "TRAVERSAL_BOUND"})
+        components = {
+            k: round(sum(c["score_components"][k] for c in selected) / max(1, len(selected)), 4)
+            for k in WEIGHTS
+        }
+        sources = [k for k in chosen if nodes[k]["type"] == "source"]
         return {
-            "route_id": route_id,
+            "route_id": f"route_{uuid4().hex[:16]}",
             "task_id": task_id,
             "principal_id": principal.principal_id,
-            "permitted_sources": permitted_sources,
-            "permitted_tools": permitted_tools,
-            "selected_path": selected_path,
-            "alternative_paths": alternative_paths,
-            "excluded_candidates": sanitized_excluded,
-            "score_components": score_components,
-            "graph_version": graph_version
+            "graph_version": meta["version"],
+            "resolved_at": now_iso(),
+            "purpose": plan.purpose,
+            "intent": plan.objective,
+            "required_capabilities": plan.required_capabilities,
+            "missing_capabilities": missing,
+            "status": "BLOCKED" if missing or plan.blocked_action else "RESOLVED",
+            "selected_path": chosen,
+            "selected_sources": sources,
+            "permitted_sources": sources,
+            "permitted_tools": [k for k in chosen if nodes[k]["type"] == "tool"],
+            "permitted_agents": [k for k in chosen if nodes[k]["type"] == "agent"],
+            "selected_paths": selected,
+            "alternative_paths": [c["path"] for c in alternatives],
+            "alternatives": alternatives,
+            "excluded_candidates": excluded,
+            "score_components": components,
+            "weights": WEIGHTS,
+            "score": round(sum(components[k] * w for k, w in WEIGHTS.items()), 4),
+            "policy_decision_ids": [decisions[k].decision_id for k in chosen],
+            "nodes": [
+                {
+                    **_node_view(nodes[k]),
+                    "selected": k in chosen,
+                    "decision_id": decisions[k].decision_id,
+                    "policy_id": decisions[k].policy_id,
+                }
+                for k in chosen + sorted(other_nodes)
+            ],
+            "edges": [
+                {**_edge_view(e), "selected": e["edge_id"] in chosen_edges}
+                for e in edges
+                if e["edge_id"] in chosen_edges | other_edges
+            ],
         }
 
-    def get_summary(self, principal: Principal) -> Dict[str, Any]:
-        G = self._build_graph(principal.tenant_id)
-        meta = self.repo.get("graph_meta", "current") or {"version": 1}
-        node_types: Dict[str, int] = {}
-        for _, d in G.nodes(data=True):
-            t = d.get("type", "unknown")
-            node_types[t] = node_types.get(t, 0) + 1
+    def preview_route(self, principal, intent, required_capabilities=None, **options):
+        plan = make_plan(intent, capabilities=required_capabilities, **options)
+        return self.resolve_routes(principal, "preview", plan=plan)
+
+    def get_summary(self, principal):
+        meta, nodes, edges, _, _ = self._permitted(principal, "incident_investigation")
         return {
-            "node_count": G.number_of_nodes(),
-            "edge_count": G.number_of_edges(),
-            "node_types": node_types,
-            "version": meta.get("version", 1),
-            "tenant_id": principal.tenant_id
-        }
-
-    def get_nodes(self, principal: Principal, node_type: Optional[str] = None) -> List[Dict[str, Any]]:
-        G = self._build_graph(principal.tenant_id)
-        nodes = []
-        for node_id, d in G.nodes(data=True):
-            nt = d.get("type")
-            if node_type and nt != node_type:
-                continue
-            decision = self.policy.evaluate(principal, f"{nt}.access", node_id, "inspection")
-            if decision.decision == PolicyDecisionEnum.ALLOW:
-                nodes.append({
-                    "node_id": node_id,
-                    "label": d.get("label", node_id),
-                    "type": nt,
-                    "classification": d.get("classification", "INTERNAL"),
-                    "department": d.get("department")
-                })
-        return nodes
-
-    def get_edges(self, principal: Principal) -> List[Dict[str, Any]]:
-        permitted_nodes = {n["node_id"] for n in self.get_nodes(principal)}
-        G = self._build_graph(principal.tenant_id)
-        edges = []
-        for u, v, d in G.edges(data=True):
-            if u in permitted_nodes and v in permitted_nodes:
-                edges.append({
-                    "source": u,
-                    "target": v,
-                    "edge_type": d.get("edge_type", "FLOWS_TO"),
-                    "weight": d.get("weight", 1.0)
-                })
-        return edges
-
-    def preview_route(
-        self,
-        principal: Principal,
-        intent: str,
-        required_capabilities: Optional[List[str]] = None
-    ) -> Dict[str, Any]:
-        simulated_task_id = "preview"
-        result = self.resolve_routes(principal, simulated_task_id, purpose="preview")
-        result["intent"] = intent
-        if required_capabilities:
-            result["required_capabilities"] = required_capabilities
-        return result
-
-    def get_version(self, principal: Principal) -> Dict[str, Any]:
-        meta = self.repo.get("graph_meta", "current") or {"version": 1}
-        v = meta.get("version", 1)
-        return {
-            "version": v,
-            "graph_version": v,
+            "node_count": len(nodes),
+            "edge_count": len(edges),
+            "node_types": dict(Counter(n["type"] for n in nodes.values())),
+            "version": meta["version"],
             "tenant_id": principal.tenant_id,
-            "updated_at": meta.get("updated_at", "2026-11-20T00:00:00Z")
         }
+
+    def get_nodes(self, principal, node_type=None):
+        nodes = self._permitted(principal, "incident_investigation")[1]
+        return [_node_view(n) for n in nodes.values() if not node_type or node_type == n["type"]]
+
+    def get_edges(self, principal):
+        return [_edge_view(e) for e in self._permitted(principal, "incident_investigation")[2]]
+
+    def retrieve_evidence(
+        self, query, principal, task_id=None, purpose="incident_investigation", **kwargs
+    ):
+        from backend.app.services.retrieval import DeterministicKnowledgeRetrievalEngine
+
+        engine = self.retrieval_engine or DeterministicKnowledgeRetrievalEngine(
+            self.repo, self.policy
+        )
+        return engine.retrieve(query, principal, task_id=task_id, purpose=purpose, **kwargs)
+
+    def set_enabled(self, principal, kind, key, enabled, version, reason):
+        decision = self.policy.evaluate(principal, "graph.configure", key, "administration")
+        if decision.decision != "ALLOW":
+            raise PolicyDeniedError("Administrator role required")
+        meta_key = ("graph_meta", tenant_key(principal.tenant_id, "current"))
+        doc_key = ("graph_" + kind, tenant_key(principal.tenant_id, key))
+        meta, record = self.repo.get(*meta_key), self.repo.get(*doc_key)
+        if not meta or meta.get("version") != version:
+            raise ConflictError("Graph version changed. Refresh the graph.")
+        if (
+            not record
+            or record.get("tenant_id") != principal.tenant_id
+            or record.get("status") != "ACTIVE"
+            or record.get("node_id") == "tool:equipment-control"
+        ):
+            raise PolicyDeniedError("This resource cannot be reconfigured")
+        audit = AuditService(self.repo)
+        new_meta = {**meta, "updated_at": now_iso(), "version": version + 1}
+        audit.commit(
+            {meta_key: new_meta, doc_key: {**record, "enabled": enabled}},
+            {meta_key: meta, doc_key: record},
+            audit.event(
+                "GRAPH_AVAILABILITY_CHANGED",
+                principal.principal_id,
+                tenant_id=principal.tenant_id,
+                resource_id=key,
+                action="graph.configure",
+                policy_decision="ALLOW",
+                details={"reason": reason, "enabled": enabled, "graph_version": version + 1},
+            ),
+        )
+        return new_meta
