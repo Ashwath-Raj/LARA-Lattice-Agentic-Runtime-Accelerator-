@@ -1,8 +1,8 @@
 """Read only selected, re-authorised source records, with stable provenance."""
 
-from datetime import date, datetime, timezone
-from hashlib import sha256
 import json
+from datetime import UTC, date, datetime
+from hashlib import sha256
 from math import isfinite
 
 from pydantic import BaseModel, Field
@@ -11,9 +11,15 @@ from backend.app.core.errors import ConflictError, PolicyDeniedError
 from backend.app.repositories.base import get_repository, tenant_key
 from backend.app.services.attachments import owned_attachment
 from backend.app.services.audit import AuditService, now_iso
-from backend.app.services.policy import scope_key
 from backend.app.services.planning import make_plan
-from backend.app.services.policy import PolicyEngine, LEVELS, clearance, matches_work, read_action
+from backend.app.services.policy import (
+    LEVELS,
+    PolicyEngine,
+    clearance,
+    matches_work,
+    read_action,
+    scope_key,
+)
 
 
 def fingerprint(data):
@@ -118,7 +124,7 @@ def compare_observations(observation, asset):
         except (KeyError, ValueError, TypeError):
             errors.append(f"A timestamp with a time zone is required for {_metric(metric)}.")
             continue
-        key = (metric, observed_at.astimezone(timezone.utc))
+        key = (metric, observed_at.astimezone(UTC))
         if key in seen:
             errors.append(f"Resolve duplicate readings of {_metric(metric)} at the same time.")
             continue
@@ -153,7 +159,7 @@ def memory_dependencies(repo, p, task):
             or not matches_work(p, row)
             or row["status"] != "APPROVED"
             or row["asset_id"] != task["asset_id"]
-            or datetime.fromisoformat(row["expires_at"]) <= datetime.now(timezone.utc)
+            or datetime.fromisoformat(row["expires_at"]) <= datetime.now(UTC)
             or fingerprint(row) != item["provenance"]["sha256"]
         ):
             raise PolicyDeniedError(
@@ -396,8 +402,7 @@ class DeterministicKnowledgeRetrievalEngine:
         )
         try:
             current = (
-                current
-                and date.fromisoformat(sop["effective_date"]) <= datetime.now(timezone.utc).date()
+                current and date.fromisoformat(sop["effective_date"]) <= datetime.now(UTC).date()
             )
         except (ValueError, KeyError, TypeError):
             current = False
@@ -456,7 +461,7 @@ class DeterministicKnowledgeRetrievalEngine:
                 if (
                     matches_work(p, row)
                     and row["classification"] == "INTERNAL"
-                    and datetime.fromisoformat(row["expires_at"]) > datetime.now(timezone.utc)
+                    and datetime.fromisoformat(row["expires_at"]) > datetime.now(UTC)
                 ):
                     add(node, row, row["memory_id"], row["summary"], context_only=True)
         self.audit.record_event(

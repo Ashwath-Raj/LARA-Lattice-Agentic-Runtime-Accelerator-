@@ -1,7 +1,7 @@
 """Pilot measurements computed from recorded milestones, never from estimated savings."""
 
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from statistics import median
 
 from pydantic import BaseModel
@@ -128,7 +128,7 @@ def timing(values) -> Timing:
 
 
 def report(repo, principal, *, days, purpose, task_id, offset, limit) -> PilotMeasures:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     since = now - timedelta(days=days)
     filters = {"tenant_id": principal.tenant_id}
     if task_id:

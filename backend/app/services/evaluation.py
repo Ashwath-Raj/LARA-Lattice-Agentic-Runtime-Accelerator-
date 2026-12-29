@@ -1,8 +1,10 @@
 """Deterministic replay of the runtime protocol, not a measure of model quality."""
 
-from datetime import date
 import json
+from datetime import date
 
+from backend.app.adapters.models import ModelError
+from backend.app.agents.specialists import Research, references
 from backend.app.agents.strategies import (
     OPTIONS,
     plan_for_version,
@@ -10,8 +12,6 @@ from backend.app.agents.strategies import (
     route_weights,
     strategy_output,
 )
-from backend.app.agents.specialists import Research, references
-from backend.app.adapters.models import ModelError
 from backend.app.core.config import ROOT
 from backend.app.domain.models import Principal
 from backend.app.services.audit import now_iso

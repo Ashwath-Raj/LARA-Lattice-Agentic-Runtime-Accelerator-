@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends
+
 from backend.app.agents.registry import AgentRegistry
 from backend.app.core.dependencies import get_current_principal
 from backend.app.domain.models import Principal

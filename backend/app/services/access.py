@@ -2,13 +2,13 @@
 
 from backend.app.core.errors import NotFoundError
 from backend.app.services.policy import (
-    clearance,
-    matches_work,
-    valid_subject,
-    read_action,
-    entitled,
     LEVELS,
     PolicyEngine,
+    clearance,
+    entitled,
+    matches_work,
+    read_action,
+    valid_subject,
 )
 
 

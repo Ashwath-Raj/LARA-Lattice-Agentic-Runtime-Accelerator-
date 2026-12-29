@@ -2,15 +2,15 @@ from hashlib import sha256
 from urllib.parse import quote
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, UploadFile, File, Response
+from fastapi import APIRouter, Depends, File, Response, UploadFile
 
 from backend.app.adapters.storage import get_storage_adapter
 from backend.app.core.config import settings
 from backend.app.core.dependencies import get_current_principal
+from backend.app.core.errors import NotFoundError, PolicyDeniedError, ValidationError
 from backend.app.domain.models import Principal
 from backend.app.repositories.base import get_repository
-from backend.app.core.errors import ValidationError, PolicyDeniedError, NotFoundError
-from backend.app.services.audit import AuditService, now_iso
+from backend.app.services.access import project_task, require_task
 from backend.app.services.attachments import (
     filename,
     inspect,
@@ -18,7 +18,7 @@ from backend.app.services.attachments import (
     public_file,
     read_attachment,
 )
-from backend.app.services.access import project_task, require_task
+from backend.app.services.audit import AuditService, now_iso
 from backend.app.services.policy import PolicyEngine, matches_work
 
 router = APIRouter(prefix="/files", tags=["files"])

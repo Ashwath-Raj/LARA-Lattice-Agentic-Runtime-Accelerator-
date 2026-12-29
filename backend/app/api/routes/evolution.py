@@ -1,11 +1,12 @@
 from typing import Annotated, Literal
+
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from backend.app.agents.strategies import OPTIONS
-from backend.app.services.evolution import EvolutionService
 from backend.app.core.dependencies import get_current_principal
 from backend.app.domain.models import Principal
+from backend.app.services.evolution import EvolutionService
 
 router = APIRouter(prefix="/evolution", tags=["evolution"])
 svc = EvolutionService()

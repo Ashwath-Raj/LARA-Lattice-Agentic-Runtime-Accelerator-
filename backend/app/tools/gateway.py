@@ -1,17 +1,24 @@
 import hashlib
 import re
 import time
-from typing import Dict, Any, List, Optional
-from backend.app.core.config import settings
-from backend.app.core.errors import PolicyDeniedError, ValidationError, SandboxError, NotFoundError
-from backend.app.domain.models import Principal, PolicyDecisionEnum
-from backend.app.services.policy import PolicyEngine, entitled
-from backend.app.services.access import require_task, can_read_work
-from backend.app.repositories.base import get_repository
-from backend.app.services.workflow import RUNNING, expired
-from backend.app.core.errors import ConflictError
-from backend.app.services.audit import AuditService
+from datetime import UTC
+from typing import Any
+
 from backend.app.adapters.goboxd import GoboxdClient
+from backend.app.core.config import settings
+from backend.app.core.errors import (
+    ConflictError,
+    NotFoundError,
+    PolicyDeniedError,
+    SandboxError,
+    ValidationError,
+)
+from backend.app.domain.models import PolicyDecisionEnum, Principal
+from backend.app.repositories.base import get_repository
+from backend.app.services.access import can_read_work, require_task
+from backend.app.services.audit import AuditService
+from backend.app.services.policy import PolicyEngine, entitled
+from backend.app.services.workflow import RUNNING, expired
 
 
 class ToolGateway:
@@ -29,11 +36,11 @@ class ToolGateway:
         task_id: str,
         language: str,
         source: str,
-        source_filename: Optional[str] = None,
-        artifact_filename: Optional[str] = None,
-        flags: Optional[List[str]] = None,
-        tests: Optional[List[Dict[str, str]]] = None,
-    ) -> Dict[str, Any]:
+        source_filename: str | None = None,
+        artifact_filename: str | None = None,
+        flags: list[str] | None = None,
+        tests: list[dict[str, str]] | None = None,
+    ) -> dict[str, Any]:
         if settings.GOBOXD_KILL_SWITCH:
             raise PolicyDeniedError("Sandbox execution is disabled", code="KILL_SWITCH_ACTIVE")
         task = require_task(self.repo, principal, task_id)
@@ -117,7 +124,7 @@ class ToolGateway:
             )
             raise PolicyDeniedError("Only registered sandbox programs may run")
 
-        payload: Dict[str, Any] = {"language": language, "source": source, "tests": tests}
+        payload: dict[str, Any] = {"language": language, "source": source, "tests": tests}
         if source_filename:
             payload["source_filename"] = source_filename
         if artifact_filename:
@@ -195,7 +202,7 @@ class ToolGateway:
 
     def execute_calculator(
         self, principal: Principal, task_id: str, expression: str, *, task=None, scope=None
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Safe bounded arithmetic calculator using AST parsing and tree evaluation.
         Allows only numeric constants and basic binary/unary arithmetic operators (+, -, *, /).
         Rejects calls, variables, attributes, imports, and expressions > 200 chars.
@@ -220,8 +227,8 @@ class ToolGateway:
 
         try:
             tree = ast.parse(expression.strip(), mode="eval")
-        except SyntaxError as e:
-            raise ValidationError(f"Invalid arithmetic expression syntax: {str(e)}")
+        except SyntaxError:
+            raise ValidationError("Invalid arithmetic expression syntax") from None
 
         allowed_operators = {
             ast.Add: operator.add,
@@ -279,7 +286,7 @@ class ToolGateway:
             )
         return {"expression": expression, "result": res, "status": "SUCCESS"}
 
-    def list_tools(self, principal: Optional[Principal] = None) -> List[Dict[str, Any]]:
+    def list_tools(self, principal: Principal | None = None) -> list[dict[str, Any]]:
         """Return the catalog of declared tools with input schemas and risk classifications."""
         tools = [
             {
@@ -355,8 +362,9 @@ class ToolGateway:
         ]
 
     def request_maintenance(self, task, principal, package):
-        from datetime import datetime, timezone, timedelta
+        from datetime import datetime, timedelta
         from uuid import uuid4
+
         from backend.app.services.retrieval import fingerprint
 
         decision = self.policy.evaluate(
@@ -374,7 +382,7 @@ class ToolGateway:
             or package.get("verification_status") != "PASSED"
         ):
             raise PolicyDeniedError("The draft is not eligible for supervisor review")
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         return {
             "approval_id": f"appr_{uuid4().hex[:16]}",
             "task_id": task["task_id"],
@@ -397,8 +405,8 @@ class ToolGateway:
 
     def simulated_submission(self, task, approval, supervisor, reason):
         """Called by the approval transaction only. The caller atomically stores the receipt."""
-        from backend.app.services.retrieval import fingerprint
         from backend.app.services.audit import now_iso
+        from backend.app.services.retrieval import fingerprint
 
         decision = self.policy.evaluate(
             supervisor,

@@ -3,19 +3,19 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
-from backend.app.schemas.api import TaskCreate, TaskAccepted, TaskResponse
-from backend.app.services.orchestrator import OrchestratorService
+from backend.app.core.dependencies import get_current_principal
+from backend.app.core.errors import ConflictError, PolicyDeniedError
+from backend.app.domain.models import Principal
+from backend.app.schemas.api import TaskAccepted, TaskCreate, TaskResponse
+from backend.app.services.access import project_task, require_task, visible, visible_events
 from backend.app.services.audit import now_iso
 from backend.app.services.measures import measure
-from backend.app.services.retrieval import DeterministicKnowledgeRetrievalEngine
-from backend.app.services.access import require_task, visible, project_task, visible_events
-from backend.app.services.workflow import TERMINAL, event
+from backend.app.services.orchestrator import OrchestratorService
 from backend.app.services.policy import entitled
-from backend.app.core.dependencies import get_current_principal
-from backend.app.domain.models import Principal
-from backend.app.core.errors import ConflictError, PolicyDeniedError
+from backend.app.services.retrieval import DeterministicKnowledgeRetrievalEngine
+from backend.app.services.workflow import TERMINAL, event
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 orchestrator = OrchestratorService()

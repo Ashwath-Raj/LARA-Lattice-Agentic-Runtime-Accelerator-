@@ -1,11 +1,12 @@
 from fastapi import APIRouter, Depends
-from backend.app.schemas.api import PolicyRequest, PolicyDecisionResponse
-from backend.app.services.policy import PolicyEngine
-from backend.app.services.audit import AuditService
-from backend.app.services.identity import IdentityService
+
 from backend.app.core.dependencies import get_current_principal
 from backend.app.core.errors import PolicyDeniedError
 from backend.app.domain.models import Principal
+from backend.app.schemas.api import PolicyDecisionResponse, PolicyRequest
+from backend.app.services.audit import AuditService
+from backend.app.services.identity import IdentityService
+from backend.app.services.policy import PolicyEngine
 
 router = APIRouter(prefix="/policies", tags=["policies"])
 policy_engine = PolicyEngine()

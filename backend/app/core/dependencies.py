@@ -1,8 +1,8 @@
-from typing import Optional
 from fastapi import Request
-from backend.app.domain.models import Principal
+
 from backend.app.core.config import settings
 from backend.app.core.errors import AuthenticationError
+from backend.app.domain.models import Principal
 from backend.app.services.identity import IdentityService
 
 identity_service = IdentityService()
@@ -30,7 +30,7 @@ def get_current_principal(request: Request) -> Principal:
     return principal
 
 
-def get_optional_principal(request: Request) -> Optional[Principal]:
+def get_optional_principal(request: Request) -> Principal | None:
     try:
         return get_current_principal(request)
     except AuthenticationError:

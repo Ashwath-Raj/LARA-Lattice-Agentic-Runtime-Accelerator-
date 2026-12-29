@@ -8,7 +8,7 @@ from backend.app.core.config import settings
 from backend.app.core.dependencies import get_current_principal
 from backend.app.core.errors import AuthenticationError, LARAError
 from backend.app.domain.models import Principal
-from backend.app.schemas.api import DemoLoginRequest, PrincipalResponse, DemoLoginResponse
+from backend.app.schemas.api import DemoLoginRequest, DemoLoginResponse, PrincipalResponse
 from backend.app.services.identity import IdentityService
 
 router = APIRouter(prefix="/auth", tags=["auth"])

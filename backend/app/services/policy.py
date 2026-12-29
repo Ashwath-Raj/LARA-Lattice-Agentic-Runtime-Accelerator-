@@ -1,11 +1,11 @@
 """Server-side authorization shared by discovery, delegation, retrieval and tools."""
 
-from datetime import datetime, timezone
-from uuid import uuid4
+from datetime import UTC, datetime
 from hashlib import sha256
+from uuid import uuid4
 
 from backend.app.core.config import settings
-from backend.app.domain.models import Principal, PolicyDecision, PolicyDecisionEnum
+from backend.app.domain.models import PolicyDecision, PolicyDecisionEnum, Principal
 from backend.app.repositories.base import get_repository, tenant_key
 
 LEVELS = {"PUBLIC": 0, "INTERNAL": 1, "CONFIDENTIAL": 2, "RESTRICTED": 3}
@@ -147,7 +147,7 @@ class PolicyEngine:
                 policy_id=policy_id,
                 reason_code=reason,
                 decision_id=f"pdec_{uuid4().hex[:16]}",
-                evaluated_at=datetime.now(timezone.utc).isoformat(),
+                evaluated_at=datetime.now(UTC).isoformat(),
                 principal_id=p.principal_id if p else None,
                 resource_id=resource_id,
                 action=action,
@@ -179,7 +179,7 @@ class PolicyEngine:
                 or scope.originating_principal_id != p.principal_id
                 or scope.task_id != ctx.get("task_id")
                 or scope.purpose != purpose
-                or datetime.fromisoformat(scope.expires_at) <= datetime.now(timezone.utc)
+                or datetime.fromisoformat(scope.expires_at) <= datetime.now(UTC)
                 or (
                     resource_id.startswith(("source:", "memory:"))
                     and resource_id not in scope.allowed_sources
@@ -244,7 +244,7 @@ class PolicyEngine:
                 or resource_id not in route.get("permitted_tools", [])
                 or not meta
                 or route.get("graph_version") != meta["version"]
-                or datetime.fromisoformat(task["deadline"]) <= datetime.now(timezone.utc)
+                or datetime.fromisoformat(task["deadline"]) <= datetime.now(UTC)
             ):
                 return deny("SANDBOX_GRANT_REQUIRED")
             node = self.repo.get("graph_nodes", tenant_key(p.tenant_id, resource_id))

@@ -1,20 +1,20 @@
 """Small structured proposals. Facts and citations are materialized from the ledger by the runtime."""
 
 import json
-from datetime import datetime, timezone
-from backend.app.agents.strategies import strategy_output
+import re
+from datetime import UTC, datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from backend.app.adapters.models import ModelError
 from backend.app.agents.claim_checks import (
     numbers_supported,
     primary_coverage,
     review_only,
     separate_proposals,
 )
-import re
-from typing import Literal
-
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
-
-from backend.app.adapters.models import ModelError
+from backend.app.agents.strategies import strategy_output
 from backend.app.core.config import settings
 from backend.app.services.policy import LEVELS
 
@@ -109,7 +109,7 @@ class Specialists:
             for key, ev in self.items.items()
         }
         return strategy_output(
-            version["controls"], ledger, self.bundle.procedure, datetime.now(timezone.utc).date()
+            version["controls"], ledger, self.bundle.procedure, datetime.now(UTC).date()
         )
 
     def context(self, agent_id, version):
@@ -270,7 +270,9 @@ class Specialists:
             review.verdict == "PASS"
             and len(issues) == 1
             and re.fullmatch(
-                r"\[?no unsupported claims(?: (?:identified|found))?\.?\]?", issues[0], re.I
+                r"\[?no unsupported claims(?: (?:identified|found))?\.?\]?",
+                issues[0],
+                re.IGNORECASE,
             )
         ):
             issues = []

@@ -3,9 +3,9 @@
 from uuid import uuid4
 
 from backend.app.agents.registry import (
-    AgentRegistry,
     BASELINE,
     CATALOGUE,
+    AgentRegistry,
     pointer_key,
     version_key,
     version_record,
@@ -13,9 +13,9 @@ from backend.app.agents.registry import (
 from backend.app.agents.strategies import OPTIONS
 from backend.app.core.errors import ConflictError, NotFoundError, PolicyDeniedError, ValidationError
 from backend.app.repositories.base import get_repository
-from backend.app.services.audit import AuditService, now_iso
 from backend.app.services.access import project_task
-from backend.app.services.evaluation import evaluate_versions, SUITE_VERSION
+from backend.app.services.audit import AuditService, now_iso
+from backend.app.services.evaluation import SUITE_VERSION, evaluate_versions
 from backend.app.services.policy import PolicyEngine
 from backend.app.services.retrieval import fingerprint
 

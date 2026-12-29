@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from backend.app.core.config import settings
-from backend.app.core.errors import SandboxError, SandboxUnavailableError, SandboxTimeoutError
+from backend.app.core.errors import SandboxError, SandboxTimeoutError, SandboxUnavailableError
 
 
 def _invalid():

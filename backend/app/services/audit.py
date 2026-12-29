@@ -1,8 +1,8 @@
 """Application events. A change can be committed together with its supporting trace."""
 
-from contextvars import ContextVar
-from datetime import datetime, timezone
 import uuid
+from contextvars import ContextVar
+from datetime import UTC, datetime
 
 from backend.app.domain.models import AuditEvent
 from backend.app.repositories.base import get_repository
@@ -12,7 +12,7 @@ trace_context: ContextVar[str | None] = ContextVar("trace_id", default=None)
 
 
 def now_iso():
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 class AuditService:

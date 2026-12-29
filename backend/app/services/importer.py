@@ -1,15 +1,15 @@
 """Install a validated workspace and its source index as one versioned snapshot."""
 
-from collections import defaultdict
 import json
+from collections import defaultdict
 
 from backend.app.core.config import ROOT, settings
 from backend.app.core.errors import ConflictError, ValidationError
 from backend.app.repositories.base import BaseRepository, tenant_key
 from backend.app.schemas.workspace import Workspace
 from backend.app.services.audit import AuditService, now_iso
-from backend.app.services.retrieval import fingerprint
 from backend.app.services.policy import scope_key
+from backend.app.services.retrieval import fingerprint
 
 
 def _partition(workspace):

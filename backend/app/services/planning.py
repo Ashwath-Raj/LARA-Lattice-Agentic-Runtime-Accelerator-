@@ -4,8 +4,9 @@ import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
-from backend.app.core.errors import ValidationError
+
 from backend.app.core.config import settings
+from backend.app.core.errors import ValidationError
 
 Purpose = Literal["incident_investigation", "inspection_maintenance"]
 WORKFLOWS = {
@@ -103,7 +104,8 @@ def make_plan(
     if not purpose:
         purpose = (
             "inspection_maintenance"
-            if not incident_id and (inspection_id or re.search(r"\binspect(ion)?\b", text, re.I))
+            if not incident_id
+            and (inspection_id or re.search(r"\binspect(ion)?\b", text, re.IGNORECASE))
             else "incident_investigation"
         )
     if purpose not in WORKFLOWS:
@@ -115,7 +117,9 @@ def make_plan(
     if request_maintenance is None:
         request_maintenance = bool(
             purpose == "inspection_maintenance"
-            or re.search(r"\b(maintenance|work[ -](order|package)|repair request)\b", text, re.I)
+            or re.search(
+                r"\b(maintenance|work[ -](order|package)|repair request)\b", text, re.IGNORECASE
+            )
         )
     blocked = bool(
         re.search(
@@ -123,7 +127,7 @@ def make_plan(
             r"\s*(?:the |this |a )?(?:physical )?(pump|motor|valve|equipment|plc|dcs|P-\d+|FAN-\d+)|"
             r"\b(equipment\.control|write to (?:the )?(?:PLC|DCS))\b",
             text,
-            re.I,
+            re.IGNORECASE,
         )
     )
     primary = "incident_research" if purpose == "incident_investigation" else "inspection_record"
@@ -144,14 +148,16 @@ def make_plan(
         optional.append("registered_check")
     if purpose == "incident_investigation":
         optional.append("commercial_context")
-        if re.search(r"\binspection (?:report|records?)\b", text, re.I):
+        if re.search(r"\binspection (?:report|records?)\b", text, re.IGNORECASE):
             optional.append("inspection_record")
     if request_maintenance:
         optional.append("maintenance_review")
     if attachments:
         required.append("attachments")
     if re.search(
-        r"\b(previous cases?|lessons?|precedents?|approved memory|prior cases?)\b", text, re.I
+        r"\b(previous cases?|lessons?|precedents?|approved memory|prior cases?)\b",
+        text,
+        re.IGNORECASE,
     ):
         optional.append("reviewed_memory")
     if capabilities:

@@ -23,7 +23,7 @@ usage: ContextVar[dict | None] = ContextVar("model_usage", default=None)
 
 def parse_object(raw):
     if isinstance(raw, str):
-        raw = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", raw.strip(), flags=re.I)
+        raw = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", raw.strip(), flags=re.IGNORECASE)
         try:
             value = json.loads(raw)
             if isinstance(value, dict):

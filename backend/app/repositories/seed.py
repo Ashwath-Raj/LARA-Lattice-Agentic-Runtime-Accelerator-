@@ -1,7 +1,7 @@
 """Load the synthetic workspace once, without replacing operational records on restart."""
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from backend.app.core.config import ROOT, settings
 from backend.app.core.errors import ConflictError
@@ -22,7 +22,7 @@ def seed_demo(repo: BaseRepository):
     def read(name):
         return json.loads((path / f"{name}.json").read_text(encoding="utf-8"))
 
-    now = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(UTC).isoformat()
     meta = repo.get("graph_meta", "current")
     if meta and meta.get("tenant_id") != DEMO_TENANT:
         raise RuntimeError("Use a separate database for synthetic data")

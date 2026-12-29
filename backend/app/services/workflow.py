@@ -1,6 +1,6 @@
 """Allowed state changes are enforced on persisted, compare-and-swap task snapshots."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from backend.app.core.errors import ConflictError
 from backend.app.services.audit import now_iso
@@ -64,4 +64,4 @@ def transition(audit, task, status, *, actor=None, **changes):
 
 
 def expired(timestamp):
-    return datetime.fromisoformat(timestamp) <= datetime.now(timezone.utc)
+    return datetime.fromisoformat(timestamp) <= datetime.now(UTC)

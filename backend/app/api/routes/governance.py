@@ -1,12 +1,13 @@
 from fastapi import APIRouter, Depends
+
 from backend.app.core.dependencies import get_current_principal
-from backend.app.domain.models import Principal
-from backend.app.schemas.api import PrincipalResponse
-from backend.app.repositories.base import get_repository
-from backend.app.services.audit import AuditService
-from backend.app.services.access import visible_events
-from backend.app.services.policy import ROLE_PERMISSIONS
 from backend.app.core.errors import PolicyDeniedError
+from backend.app.domain.models import Principal
+from backend.app.repositories.base import get_repository
+from backend.app.schemas.api import PrincipalResponse
+from backend.app.services.access import visible_events
+from backend.app.services.audit import AuditService
+from backend.app.services.policy import ROLE_PERMISSIONS
 
 router = APIRouter(prefix="/governance", tags=["governance"])
 repo = get_repository()

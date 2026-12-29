@@ -1,8 +1,8 @@
 """Create or rotate a workspace login using the configured repository."""
 
 import argparse
-from getpass import getpass
 import os
+from getpass import getpass
 
 from backend.app.core.security import hash_password
 from backend.app.domain.models import RoleEnum

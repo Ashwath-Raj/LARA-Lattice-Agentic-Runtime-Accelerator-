@@ -1,33 +1,44 @@
 """Durable work plans, scoped specialist calls and human-controlled handoff."""
 
 import asyncio
-from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
 import logging
-from time import monotonic
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from threading import Lock
+from time import monotonic
 from uuid import uuid4
 
-from backend.app.adapters.models import get_model_adapter, usage, ModelError
+from backend.app.adapters.models import ModelError, get_model_adapter, usage
 from backend.app.agents.registry import AgentRegistry
+from backend.app.agents.specialists import PROMPT_PROTOCOL, Specialists
 from backend.app.agents.strategies import plan_for_version
-from backend.app.agents.specialists import Specialists, PROMPT_PROTOCOL
 from backend.app.core.config import settings
 from backend.app.core.errors import ConflictError, LARAError, PolicyDeniedError, ValidationError
 from backend.app.domain.models import DelegationScope
 from backend.app.repositories.base import get_repository
-from backend.app.services.access import require_task, can_read_work
+from backend.app.services.access import can_read_work, require_task
 from backend.app.services.attachments import owned_attachment, public_file
 from backend.app.services.audit import AuditService, now_iso, request_context, trace_context
 from backend.app.services.highways import HighwayResolver
 from backend.app.services.identity import IdentityService
 from backend.app.services.planning import AGENTS, WorkPlan, make_plan
-from backend.app.services.policy import PolicyEngine, LEVELS, entitled, read_action
+from backend.app.services.policy import LEVELS, PolicyEngine, entitled, read_action
 from backend.app.services.retrieval import fingerprint, memory_dependencies
 from backend.app.services.workflow import RUNNING, event, expired, transition
 from backend.app.tools.gateway import ToolGateway
 
 logger = logging.getLogger("lara.runtime")
+
+
+async def _invoke_specialist(specialists, task, agent, version, rules):
+    usage.set(None)
+    deadline = datetime.fromisoformat(task["deadline"]) - datetime.now(UTC)
+    try:
+        async with asyncio.timeout(max(0, deadline.total_seconds())):
+            output = await specialists.run(agent, version, rules=rules)
+    except TimeoutError:
+        raise ModelError("Execution exceeded its deadline.", "TASK_EXPIRED") from None
+    return output, usage.get()
 
 
 class OrchestratorService:
@@ -146,7 +157,7 @@ class OrchestratorService:
             raise ValidationError("Use at least 10 characters and no more than five reports")
         attachments = [public_file(owned_attachment(self.repo, principal, fid)) for fid in ids]
         task_id = f"tsk_{uuid4().hex[:16]}"
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         task = {
             "task_id": task_id,
             "trace_id": f"trc_{uuid4().hex[:20]}",
@@ -273,7 +284,7 @@ class OrchestratorService:
             )
             updated["lease_expires_at"] = min(
                 datetime.fromisoformat(updated["deadline"]),
-                datetime.now(timezone.utc) + timedelta(seconds=allowance),
+                datetime.now(UTC) + timedelta(seconds=allowance),
             ).isoformat()
         else:
             updated.pop("lease_expires_at", None)
@@ -567,17 +578,9 @@ class OrchestratorService:
                 )
             start = monotonic()
 
-            async def invoke():
-                usage.set(None)
-                deadline = datetime.fromisoformat(task["deadline"]) - datetime.now(timezone.utc)
-                try:
-                    async with asyncio.timeout(max(0, deadline.total_seconds())):
-                        output = await specialists.run(agent, versions[agent], rules=rules)
-                except TimeoutError:
-                    raise ModelError("Execution exceeded its deadline.", "TASK_EXPIRED") from None
-                return output, usage.get()
-
-            output, tokens = asyncio.run(invoke())
+            output, tokens = asyncio.run(
+                _invoke_specialist(specialists, task, agent, versions[agent], rules)
+            )
             self._validate(task)
             metadata.update(duration_ms=round((monotonic() - start) * 1000), usage=tokens)
             result = {**result, agent.split(":")[1]: output}

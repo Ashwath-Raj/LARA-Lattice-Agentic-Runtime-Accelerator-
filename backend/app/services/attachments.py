@@ -1,11 +1,11 @@
 """Only scoped documents can enter an investigation. Excerpts remain untrusted."""
 
-from hashlib import sha256
 import json
 import os
 import re
 import subprocess
 import sys
+from hashlib import sha256
 from pathlib import Path
 
 from backend.app.adapters.storage import get_storage_adapter

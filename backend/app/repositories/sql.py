@@ -1,9 +1,9 @@
 """A shared SQL layout for local SQLite volumes and remote PostgreSQL databases."""
 
 import json
+import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
-import sqlite3
 
 from backend.app.core.errors import ConflictError
 from backend.app.repositories.base import BaseRepository, check_expected
@@ -33,8 +33,8 @@ class SQLRepository(BaseRepository):
     def __init__(self, *, path: Path | None = None, database_url: str | None = None):
         self.pool = None
         if database_url:
-            from psycopg_pool import ConnectionPool
             from psycopg.errors import UniqueViolation
+            from psycopg_pool import ConnectionPool
 
             self.conflict = UniqueViolation
             self.pool = ConnectionPool(database_url, min_size=1, max_size=8, timeout=10, open=True)

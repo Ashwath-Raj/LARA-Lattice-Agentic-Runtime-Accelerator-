@@ -1,21 +1,19 @@
 """Permission-filtered, bounded traversal of the actual workflow graph."""
 
 from collections import Counter, defaultdict, deque
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from threading import RLock
 from time import monotonic
 from uuid import uuid4
 
+from backend.app.agents.registry import CATALOGUE, AgentRegistry
+from backend.app.agents.strategies import route_weights
 from backend.app.core.config import settings
-from backend.app.core.errors import LARAError, ConflictError, PolicyDeniedError, ValidationError
+from backend.app.core.errors import ConflictError, LARAError, PolicyDeniedError, ValidationError
 from backend.app.repositories.base import get_repository, tenant_key
 from backend.app.services.audit import AuditService, now_iso
 from backend.app.services.planning import make_plan
 from backend.app.services.policy import PolicyEngine, graph_gate, valid_subject
-
-
-from backend.app.agents.strategies import route_weights
-from backend.app.agents.registry import AgentRegistry, CATALOGUE
 
 # Direction in which the resolver seeks dependencies. The UI retains the original data-flow arrows.
 REVERSE = {"provides_context"}
@@ -142,7 +140,7 @@ class HighwayResolver:
         if not valid_subject(p):
             raise PolicyDeniedError("Active identity required")
         meta, raw_nodes, raw_edges = self._snapshot(p)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         nodes, edges, excluded, decisions = {}, [], [], {}
         hidden = False
         for node in raw_nodes:

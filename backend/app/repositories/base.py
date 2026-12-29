@@ -145,8 +145,8 @@ def get_repository() -> BaseRepository:
     with _repo_lock:
         if _repo_instance is not None:
             return _repo_instance
-        from backend.app.repositories.sql import SQLRepository
         from backend.app.repositories.seed import seed_demo
+        from backend.app.repositories.sql import SQLRepository
 
         match settings.LARA_REPOSITORY:
             case "memory":

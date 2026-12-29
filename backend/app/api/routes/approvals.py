@@ -1,7 +1,8 @@
 from fastapi import APIRouter, Depends
-from backend.app.schemas.api import ApprovalDecisionRequest
+
 from backend.app.core.dependencies import get_current_principal
 from backend.app.domain.models import Principal
+from backend.app.schemas.api import ApprovalDecisionRequest
 from backend.app.services.approvals import ApprovalService
 
 router = APIRouter(prefix="/approvals", tags=["approvals"])

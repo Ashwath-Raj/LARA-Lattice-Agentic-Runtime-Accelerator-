@@ -1,10 +1,10 @@
 """Single origin for the browser, versioned API, and operational probes."""
 
 import asyncio
-from contextlib import asynccontextmanager, suppress
 import logging
-from pathlib import Path
 import re
+from contextlib import asynccontextmanager, suppress
+from pathlib import Path
 from time import monotonic
 from uuid import uuid4
 
@@ -15,19 +15,19 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.app.api.routes import (
-    memory,
-    auth,
-    tasks,
-    graph,
-    policies,
-    approvals,
-    evolution,
-    audit,
-    health,
-    tools,
     agents,
+    approvals,
+    audit,
+    auth,
+    evolution,
     files,
     governance,
+    graph,
+    health,
+    memory,
+    policies,
+    tasks,
+    tools,
 )
 from backend.app.core.config import settings
 from backend.app.core.errors import LARAError

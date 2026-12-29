@@ -1,15 +1,16 @@
 from typing import Literal
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from backend.app.schemas.api import RoutePreviewRequest, GraphSummaryResponse
-from backend.app.services.highways import HighwayResolver
-from backend.app.services.planning import make_plan, Purpose
-from backend.app.services.access import require_task, can_read_work
-from backend.app.services.audit import AuditService
 from backend.app.core.dependencies import get_current_principal
 from backend.app.core.errors import PolicyDeniedError
 from backend.app.domain.models import Principal
+from backend.app.schemas.api import GraphSummaryResponse, RoutePreviewRequest
+from backend.app.services.access import can_read_work, require_task
+from backend.app.services.audit import AuditService
+from backend.app.services.highways import HighwayResolver
+from backend.app.services.planning import Purpose, make_plan
 
 router = APIRouter(prefix="/graph", tags=["graph"])
 highways = HighwayResolver()

@@ -1,13 +1,15 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends, Query
-from backend.app.services.audit import AuditService
-from backend.app.services.access import visible_events
-from backend.app.services.measures import PilotMeasures, report
-from backend.app.services.planning import Purpose
+
 from backend.app.core.dependencies import get_current_principal
+from backend.app.core.errors import NotFoundError
 from backend.app.domain.models import Principal
 from backend.app.repositories.base import get_repository
-from backend.app.core.errors import NotFoundError
+from backend.app.services.access import visible_events
+from backend.app.services.audit import AuditService
+from backend.app.services.measures import PilotMeasures, report
+from backend.app.services.planning import Purpose
 
 router = APIRouter(prefix="/audit", tags=["audit"])
 repo = get_repository()
@@ -34,7 +36,7 @@ def query_events(
     if since or until:
 
         def utc(value):
-            return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+            return value if value.tzinfo else value.replace(tzinfo=UTC)
 
         events = [
             e

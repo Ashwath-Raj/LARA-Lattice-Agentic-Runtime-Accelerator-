@@ -1,6 +1,7 @@
 """Optional Google Cloud adapter. Only this module uses the Vertex SDK."""
 
 import asyncio
+
 from backend.app.adapters.models import BaseModelAdapter, ModelError, parse_object, usage
 from backend.app.core.config import settings
 

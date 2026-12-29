@@ -1,19 +1,21 @@
-from typing import Optional, List, Dict, Any
-from pydantic import BaseModel, Field, AliasChoices, ConfigDict
-from backend.app.services.planning import Purpose, WorkPlan
+from typing import Any
+
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
+
 from backend.app.domain.models import (
-    PolicyDecisionEnum,
     ApprovalDecisionEnum,
+    PolicyDecisionEnum,
     TaskStatusEnum,
 )
+from backend.app.services.planning import Purpose, WorkPlan
 
 
 class ErrorDetail(BaseModel):
     code: str
     message: str
     request_id: str
-    trace_id: Optional[str] = None
-    details: Optional[Dict[str, Any]] = None
+    trace_id: str | None = None
+    details: dict[str, Any] | None = None
 
 
 class ErrorResponse(BaseModel):
@@ -22,7 +24,7 @@ class ErrorResponse(BaseModel):
 
 class DemoLoginRequest(BaseModel):
     principal_id: str = Field(pattern=r"^[a-zA-Z0-9._-]{1,80}$")
-    password: Optional[str] = Field(
+    password: str | None = Field(
         default=None, max_length=512, validation_alias=AliasChoices("password", "demo_password")
     )
 
@@ -32,18 +34,18 @@ class PrincipalResponse(BaseModel):
     synthetic: bool = False
     principal_id: str
     display_name: str
-    roles: List[str]
-    attributes: Dict[str, Any]
+    roles: list[str]
+    attributes: dict[str, Any]
 
 
 class DemoLoginResponse(BaseModel):
     principal: PrincipalResponse
     session_expires_at: str
     # Top-level fields for backwards compatibility
-    principal_id: Optional[str] = None
-    display_name: Optional[str] = None
-    roles: Optional[List[str]] = None
-    attributes: Optional[Dict[str, Any]] = None
+    principal_id: str | None = None
+    display_name: str | None = None
+    roles: list[str] | None = None
+    attributes: dict[str, Any] | None = None
 
 
 class TaskCreate(BaseModel):
@@ -51,19 +53,19 @@ class TaskCreate(BaseModel):
     purpose: Purpose | None = None
     asset_id: str | None = Field(None, pattern=r"^[a-zA-Z0-9_.-]{1,64}$")
     request_maintenance: bool | None = None
-    title: Optional[str] = Field(default=None, max_length=120)
+    title: str | None = Field(default=None, max_length=120)
     prompt: str = Field(
         validation_alias=AliasChoices("prompt", "task_intent"), min_length=10, max_length=4000
     )
     incident_id: str | None = Field(None, pattern=r"^[a-zA-Z0-9_.-]{1,64}$")
-    inspection_id: Optional[str] = Field(None, pattern=r"^[a-zA-Z0-9_.-]{1,64}$")
-    attachment_ids: Optional[List[str]] = Field(default_factory=list, max_length=5)
+    inspection_id: str | None = Field(None, pattern=r"^[a-zA-Z0-9_.-]{1,64}$")
+    attachment_ids: list[str] | None = Field(default_factory=list, max_length=5)
 
 
 class ToolExecuteRequest(BaseModel):
     tool_id: str
-    parameters: Dict[str, Any] = Field(default_factory=dict)
-    task_id: Optional[str] = None
+    parameters: dict[str, Any] = Field(default_factory=dict)
+    task_id: str | None = None
 
 
 class TaskAccepted(BaseModel):
@@ -100,15 +102,15 @@ class TaskResponse(BaseModel):
     plan: WorkPlan | None = None
     route: dict | None = None
     task_id: str
-    title: Optional[str] = None
+    title: str | None = None
     prompt: str
     status: TaskStatusEnum
     trace_id: str
     created_at: str
     updated_at: str
     created_by: str
-    result: Optional[Dict[str, Any]] = None
-    approvals: Optional[List[Any]] = None
+    result: dict[str, Any] | None = None
+    approvals: list[Any] | None = None
 
 
 class PolicyRequest(BaseModel):
@@ -139,34 +141,34 @@ class ApprovalResponse(BaseModel):
     action: str
     requested_by: str
     status: str
-    decision: Optional[str] = None
-    reason: Optional[str] = None
-    decided_by: Optional[str] = None
-    decided_at: Optional[str] = None
+    decision: str | None = None
+    reason: str | None = None
+    decided_by: str | None = None
+    decided_at: str | None = None
 
 
 class RouteResolveResponse(BaseModel):
-    route_id: Optional[str] = None
+    route_id: str | None = None
     task_id: str
     principal_id: str
-    permitted_sources: List[str]
-    permitted_tools: List[str]
-    selected_path: List[str]
-    alternative_paths: List[List[str]] = Field(default_factory=list)
-    excluded_candidates: List[Dict[str, Any]] = Field(default_factory=list)
-    score_components: Dict[str, float] = Field(default_factory=dict)
+    permitted_sources: list[str]
+    permitted_tools: list[str]
+    selected_path: list[str]
+    alternative_paths: list[list[str]] = Field(default_factory=list)
+    excluded_candidates: list[dict[str, Any]] = Field(default_factory=list)
+    score_components: dict[str, float] = Field(default_factory=dict)
     graph_version: int
 
 
 class RoutePreviewRequest(BaseModel):
     intent: str = Field(min_length=3, max_length=4000)
-    required_capabilities: Optional[List[str]] = None
+    required_capabilities: list[str] | None = None
 
 
 class GraphSummaryResponse(BaseModel):
     node_count: int
     edge_count: int
-    node_types: Dict[str, int]
+    node_types: dict[str, int]
     version: int
     tenant_id: str
 
@@ -175,16 +177,16 @@ class SandboxRunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     language: str = Field(min_length=1, max_length=12)
     source: str = Field(min_length=1, max_length=65536)
-    source_filename: Optional[str] = None
-    artifact_filename: Optional[str] = None
-    flags: Optional[List[str]] = Field(None, max_length=12)
-    tests: List[Dict[str, str]] = Field(default_factory=list, max_length=10)
+    source_filename: str | None = None
+    artifact_filename: str | None = None
+    flags: list[str] | None = Field(None, max_length=12)
+    tests: list[dict[str, str]] = Field(default_factory=list, max_length=10)
     task_id: str = Field(pattern=r"^tsk_[a-f0-9]{16}$")
 
 
 class SandboxRunResponse(BaseModel):
     status: str
-    build: Optional[Dict[str, Any]] = None
-    tests: List[Dict[str, Any]] = Field(default_factory=list)
+    build: dict[str, Any] | None = None
+    tests: list[dict[str, Any]] = Field(default_factory=list)
     content_hash: str
     execution_time_ms: int

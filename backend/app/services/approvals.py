@@ -2,7 +2,7 @@
 
 from backend.app.core.errors import ConflictError, NotFoundError, PolicyDeniedError, ValidationError
 from backend.app.repositories.base import get_repository, tenant_key
-from backend.app.services.access import require_task, can_read_work, visible, project_task
+from backend.app.services.access import can_read_work, project_task, require_task, visible
 from backend.app.services.audit import AuditService, now_iso
 from backend.app.services.highways import HighwayResolver
 from backend.app.services.identity import IdentityService

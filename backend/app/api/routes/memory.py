@@ -1,6 +1,6 @@
 """Supervisors may release a bounded, evidence-derived record from approved work."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends
@@ -10,9 +10,9 @@ from backend.app.core.dependencies import get_current_principal
 from backend.app.core.errors import ConflictError, NotFoundError, PolicyDeniedError
 from backend.app.domain.models import Principal
 from backend.app.repositories.base import get_repository
-from backend.app.services.access import require_task, project_task
+from backend.app.services.access import project_task, require_task
 from backend.app.services.audit import AuditService, now_iso
-from backend.app.services.policy import matches_work, PolicyEngine
+from backend.app.services.policy import PolicyEngine, matches_work
 from backend.app.services.workflow import event, expired
 
 router = APIRouter(prefix="/memory", tags=["memory"])
@@ -75,7 +75,7 @@ def release(task_id: str, req: Release, principal: Principal = Depends(get_curre
         or receipt["approved_by"] != principal.principal_id
     ):
         raise ConflictError("Only the reviewing supervisor can release an approved case")
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     package = result["work_package"]
     procedure = package["procedure"]
     # No user prompt, attachment text, model-generated hypotheses or privileged reviewer notes.

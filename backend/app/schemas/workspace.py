@@ -1,6 +1,7 @@
 """Import contract for an operator-managed workspace. Identity and policy are separate."""
 
-from datetime import date as Date, datetime, timezone
+from datetime import UTC, datetime
+from datetime import date as Date
 from typing import Annotated, Literal, Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
@@ -128,7 +129,7 @@ class Workspace(Record):
                 )
             if any(r.observed_at > report.reported_at for r in report.observations):
                 raise ValueError(f"Report {i + 1} predates a reading")
-        effective = datetime.now(timezone.utc).date()
+        effective = datetime.now(UTC).date()
         active, revisions = set(), set()
         for procedure in self.procedures:
             key = (procedure.asset_id, procedure.document_id, procedure.revision)

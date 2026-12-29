@@ -1,18 +1,18 @@
 """Authenticated sessions resolve the current server-side principal on every request."""
 
-from datetime import datetime, timedelta, timezone
 import hmac
-import secrets
 import re
+import secrets
+from datetime import UTC, datetime, timedelta
 
 from backend.app.core.config import settings
 from backend.app.core.errors import AuthenticationError, ConflictError
 from backend.app.core.security import verify_password
-from backend.app.domain.models import Principal, Session, RoleEnum
+from backend.app.domain.models import Principal, RoleEnum, Session
 from backend.app.repositories.base import get_repository, tenant_key
 from backend.app.repositories.seed import DEMO_TENANT
-from backend.app.services.policy import valid_subject, scope_key
 from backend.app.services.audit import AuditService, now_iso
+from backend.app.services.policy import scope_key, valid_subject
 
 
 def session_key(token: str):
@@ -77,7 +77,7 @@ class IdentityService:
         verified = verify_password(password, (data or {}).get("password_hash") or _ABSENT_HASH)
         if not verified or not data or not self.get_principal(principal_id):
             raise AuthenticationError("Invalid credentials or inactive account")
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         session = Session(
             session_id=f"sess_{secrets.token_urlsafe(32)}",
             principal_id=principal_id,
@@ -177,7 +177,7 @@ class IdentityService:
         sess = self.repo.get("sessions", session_key(session_id))
         if not sess or sess.get("invalidated") or not sess.get("expires_at"):
             raise AuthenticationError("Invalid or expired session")
-        if datetime.now(timezone.utc) >= datetime.fromisoformat(sess["expires_at"]):
+        if datetime.now(UTC) >= datetime.fromisoformat(sess["expires_at"]):
             raise AuthenticationError("Session expired")
         p = self.get_principal(sess["principal_id"])
         if (
