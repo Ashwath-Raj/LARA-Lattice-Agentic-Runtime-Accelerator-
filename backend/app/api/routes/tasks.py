@@ -1,7 +1,7 @@
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -15,6 +15,7 @@ from backend.app.services.access import project_task, require_task, visible, vis
 from backend.app.services.audit import now_iso
 from backend.app.services.measures import measure
 from backend.app.services.orchestrator import OrchestratorService
+from backend.app.services.planning import Purpose
 from backend.app.services.policy import entitled
 from backend.app.services.retrieval import DeterministicKnowledgeRetrievalEngine
 from backend.app.services.workflow import TERMINAL, event
@@ -37,8 +38,18 @@ def list_tasks(principal: Actor):
 
 
 @router.get("/catalogue", response_model=dict[str, list[ReportOption]])
-def catalogue(principal: Actor):
-    return DeterministicKnowledgeRetrievalEngine(repo).catalogue(principal)
+def catalogue(
+    principal: Actor,
+    purpose: Purpose | None = None,
+    q: str = Query("", max_length=150, description="Match a report ID, asset ID or site"),
+    pin: str | None = Query(None, max_length=64, description="Prefer an accessible report ID"),
+    offset: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=100),
+):
+    """Find report summaries within the caller's current work scope."""
+    return DeterministicKnowledgeRetrievalEngine(repo).catalogue(
+        principal, purpose=purpose, q=q, pin=pin, offset=offset, limit=limit
+    )
 
 
 @router.post("", response_model=TaskAccepted, status_code=202)

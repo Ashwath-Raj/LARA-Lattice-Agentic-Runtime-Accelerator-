@@ -215,23 +215,38 @@ class DeterministicKnowledgeRetrievalEngine:
             raise PolicyDeniedError("Source scope does not match the permitted route")
         return node, doc
 
-    def catalogue(self, p):
+    def catalogue(self, p, *, purpose=None, q="", pin=None, offset=0, limit=100):
+        """Page only the summaries that the current identity can open."""
         out = {}
-        for key, purpose in (
+        term = q.strip().casefold()
+        fields = ("incident_id", "asset_id", "inspection_id", "reported_at", "site")
+        for key, workflow in (
             ("source:incident-log", "incident_investigation"),
             ("source:inspection-register", "inspection_maintenance"),
         ):
-            if self.policy.evaluate(p, "source.read", key, purpose).decision != "ALLOW":
+            if purpose and purpose != workflow:
                 continue
-            node, doc = self._open(p, key, purpose)
-            out[purpose] = [
-                {
-                    k: row.get(k)
-                    for k in ("incident_id", "asset_id", "inspection_id", "reported_at", "site")
-                }
-                for row in doc.get("records", [])
-                if record_visible(p, row, purpose, node["classification"])
-            ][:100]
+            if self.policy.evaluate(p, "source.read", key, workflow).decision != "ALLOW":
+                continue
+            node, doc = self._open(p, key, workflow)
+            matches = []
+            for row in doc.get("records", []):
+                if not record_visible(p, row, workflow, node["classification"]):
+                    continue
+                report_id = row.get("incident_id") or row.get("inspection_id")
+                if term and not any(
+                    term in value.casefold() for value in (report_id, row["asset_id"], row["site"])
+                ):
+                    continue
+                summary = {field: row.get(field) for field in fields}
+                if pin and report_id == pin:
+                    # Keep a revision's original report discoverable on the first page.
+                    matches.insert(0, summary)
+                elif len(matches) < offset + limit:
+                    matches.append(summary)
+                if not pin and len(matches) >= offset + limit:
+                    break
+            out[workflow] = matches[offset : offset + limit]
         return out
 
     def retrieve(

@@ -893,6 +893,7 @@
           "tasks"
         ],
         "summary": "Catalogue",
+        "description": "Find report summaries within the caller's current work scope.",
         "operationId": "catalogue_api_v1_tasks_catalogue_get",
         "security": [
           {
@@ -903,6 +904,81 @@
           }
         ],
         "parameters": [
+          {
+            "name": "purpose",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "incident_investigation",
+                    "inspection_maintenance"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Purpose"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 150,
+              "description": "Match a report ID, asset ID or site",
+              "default": "",
+              "title": "Q"
+            },
+            "description": "Match a report ID, asset ID or site"
+          },
+          {
+            "name": "pin",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Prefer an accessible report ID",
+              "title": "Pin"
+            },
+            "description": "Prefer an accessible report ID"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
           {
             "name": "X-Lara-Principal",
             "in": "header",
