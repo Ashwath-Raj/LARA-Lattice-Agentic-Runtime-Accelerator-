@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-- **Frontend**: React, TypeScript, Vite, Tailwind CSS, React Flow (for live graph visualization and telemetry).
+- **Frontend**: React, TypeScript, Vite, Bright Lattice CSS and accessible SVG routes.
 - **Backend**: Python, FastAPI.
 - **Data & State Infrastructure**: Firestore Native mode (canonical graph nodes/edges and operational execution state; in-process adjacency for route resolution), Google Cloud Storage (object storage).
 - **Model Intelligence**: Vertex AI Gemini via Google Gen AI SDK in Vertex mode behind a provider-independent adapter contract.
@@ -58,7 +58,7 @@ Unlike generic multi-agent frameworks or black-box autonomous chatbots:
 ### Constraints & Invariants
 - **No Physical Actuation**: No direct writes to live production machinery, SCADA, or physical control systems; external actions are simulated and require explicit supervisor approval.
 - **Constitutional Boundary**: Security constitution, RBAC/ABAC rules, and tenant definitions are immutable to autonomous evolution.
-- **Single Active Provider**: Gemini API is the active hosted provider behind the provider adapter contract for the prototype.
+- **Single active provider**: The server selects the model and endpoint. A failed call must never send data to another provider automatically.
 
 ## Brand Commitments
 

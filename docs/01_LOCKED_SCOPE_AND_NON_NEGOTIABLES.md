@@ -1,3 +1,5 @@
+> Historical buildathon scope. The [portable edition](../README.md) supersedes the cloud-only decisions and change process below.
+
 # 01 — Locked Scope and Non-Negotiables
 
 ## 1. Decisions locked for this build

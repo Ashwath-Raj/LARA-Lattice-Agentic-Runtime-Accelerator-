@@ -32,3 +32,8 @@ node_modules/
 dist/
 build/
 frontend/node_modules/
+
+.lara/
+**/*.sqlite3*
+data/uploads/
+backend/app/static/

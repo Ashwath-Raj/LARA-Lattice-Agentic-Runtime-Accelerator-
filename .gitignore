@@ -20,3 +20,10 @@ __pycache__/
 data/uploads/
 node_modules/
 frontend/dist/
+# Private runtime state, credentials and build output
+.lara/
+*.sqlite3*
+*.pem
+*.key
+*.tsbuildinfo
+.ruff_cache/
