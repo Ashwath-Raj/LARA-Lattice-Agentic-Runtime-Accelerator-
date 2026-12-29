@@ -36,7 +36,7 @@ import './highways.css'
 
 const examples: Record<Purpose, string> = {
   incident_investigation:
-    'Investigate an incident, compare measurements with asset limits and prepare a maintenance request.',
+    'Investigate an incident and compare measurements with the registered asset limits.',
   inspection_maintenance: 'Review an inspection report and its procedure against maintenance history.',
 }
 function FactorBars({
@@ -223,7 +223,10 @@ function Preview() {
   const [purpose, setPurpose] = useState<Purpose>('incident_investigation')
   const [intent, write] = useState(examples.incident_investigation)
   const [attachments, toggle] = useState(false)
-  const [body, setBody] = useState({ intent, purpose, attachments })
+  const [maintenance, setMaintenance] = useState(true)
+  const input = { intent: intent.trim(), purpose, attachments, request_maintenance: maintenance }
+  const [body, setBody] = useState(input)
+  const changed = JSON.stringify(input) !== JSON.stringify(body)
   const result = useQuery<Highway>('/graph/routes/preview', { preview: body })
   return (
     <>
@@ -232,9 +235,8 @@ function Preview() {
           className="preview"
           onSubmit={(event) => {
             event.preventDefault()
-            const next = { intent: intent.trim(), purpose, attachments }
-            if (JSON.stringify(next) === JSON.stringify(body)) result.reload()
-            else setBody(next)
+            if (changed) setBody(input)
+            else result.reload()
           }}
         >
           <label className="field">
@@ -253,7 +255,8 @@ function Preview() {
           </label>
           <label className="field">
             Task intent
-            <input
+            <textarea
+              rows={1}
               value={intent}
               required
               minLength={3}
@@ -274,29 +277,118 @@ function Preview() {
               />
               Include attachments
             </label>
+            <label className="check-field">
+              <input
+                type="checkbox"
+                checked={maintenance}
+                onChange={(event) => setMaintenance(event.target.checked)}
+              />
+              Include maintenance review
+            </label>
             <span className="small-note">
               A preview checks permissions without reading source content or running agents.
             </span>
           </div>
         </form>
       </Panel>
-      <QueryView query={result} loading="Resolving accessible paths…">
-        {(route) => <RouteReport route={route} reload={result.reload} recorded={false} />}
-      </QueryView>
+      {changed ? (
+        <Notice>Choose Resolve to see the route for the updated request.</Notice>
+      ) : (
+        <QueryView query={result} loading="Resolving accessible paths…">
+          {(route) => <RouteReport route={route} reload={result.reload} recorded={false} />}
+        </QueryView>
+      )}
     </>
   )
 }
+function RouteChanges({
+  recorded,
+  current,
+  owner,
+}: {
+  recorded: Highway
+  current: Highway
+  owner: string
+}) {
+  const previous = new Set(recorded.selected_path)
+  const selected = new Set(current.selected_path)
+  const additions = current.nodes.filter((node) => node.selected && !previous.has(node.node_id))
+  const removed = recorded.selected_path.filter((key) => !selected.has(key)).length
+  const rerouted = current.selected_paths.filter((path) => {
+    const original = recorded.selected_paths.find((item) => item.capability === path.capability)
+    return original && JSON.stringify(original.edge_ids) !== JSON.stringify(path.edge_ids)
+  })
+  const sameVersion = current.graph_version === recorded.graph_version
+  const changed = !!(additions.length || removed || rerouted.length)
+  if (!changed && sameVersion && recorded.status === current.status) {
+    return (
+      <p className="small-note" role="status">
+        The selected nodes and paths match the route recorded for {owner}.
+      </p>
+    )
+  }
+  return (
+    <section className="route-changes" aria-label="Changes from recorded route" role="region">
+      <div className="row between">
+        <strong>Compared with the route for {owner}</strong>
+        {sameVersion ? (
+          <span>
+            {previous.size} <ArrowRight size={14} aria-label="to" /> {selected.size} selected nodes
+          </span>
+        ) : (
+          <span>
+            Graph v{recorded.graph_version} <ArrowRight size={14} aria-label="to" /> v
+            {current.graph_version}
+          </span>
+        )}
+      </div>
+      <div className="row">
+        {!!additions.length && <span>Now selected</span>}
+        {additions.map((n) => (
+          <Badge key={n.node_id} tone="info">
+            {n.label} · {label(n.type)}
+          </Badge>
+        ))}
+        {!!removed && (
+          <Badge tone="attention">
+            {removed} {removed === 1 ? 'node' : 'nodes'} no longer selected
+          </Badge>
+        )}
+        {rerouted.map((path) => (
+          <Badge tone="violet" key={path.capability}>
+            {label(path.capability)} rerouted
+          </Badge>
+        ))}
+        {!changed && <span>Selected nodes and paths are unchanged.</span>}
+      </div>
+      <p>
+        Your current permissions apply here. The original evidence and approval requirements stay the
+        same.
+      </p>
+    </section>
+  )
+}
+
+function CurrentRoute({ task }: { task: Task }) {
+  const current = useQuery<Highway>('/graph/routes/resolve?task_id=' + encodeURIComponent(task.task_id))
+  return (
+    <QueryView query={current} loading="Checking current access…">
+      {(route) => (
+        <>
+          {task.route && <RouteChanges recorded={task.route} current={route} owner={task.owner_name} />}
+          <RouteReport route={route} recorded={false} reload={current.reload} />
+        </>
+      )}
+    </QueryView>
+  )
+}
+
 function Saved({ id }: { id: string }) {
   const { user } = useAuth()
   const [selection, setSelection] = useState<'recorded' | 'current'>()
   const original = useQuery<Task>('/tasks/' + encodeURIComponent(id))
   const mine = original.data?.created_by === user.principal_id
   const mode = selection || (mine ? 'recorded' : 'current')
-  const current = useQuery<Highway>(
-    original.data && !original.data.redacted && mode === 'current'
-      ? '/graph/routes/resolve?task_id=' + encodeURIComponent(id)
-      : null,
-  )
   return (
     <QueryView query={original}>
       {(task) =>
@@ -345,9 +437,7 @@ function Saved({ id }: { id: string }) {
                 </Panel>
               )
             ) : (
-              <QueryView query={current}>
-                {(route) => <RouteReport route={route} recorded={false} reload={current.reload} />}
-              </QueryView>
+              <CurrentRoute task={task} />
             )}
           </>
         )

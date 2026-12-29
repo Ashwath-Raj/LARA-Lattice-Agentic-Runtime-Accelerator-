@@ -47,7 +47,9 @@ The search starts at the selected workflow. It follows delegation, dependencies,
 
 For each capability, the highest-scoring permitted path wins. Ties prefer shorter paths and then stable node IDs. The selected graph is the union of winners. Alternatives, exclusions, missing capabilities and component scores remain inspectable. This score measures the route. It is unrelated to the probability that a model's answer is correct.
 
-**Recorded route** shows the original decision subject to current visibility. **Resolve as…** applies the current user's permissions to the same work plan. An administrator can change availability with an explanation and a matching graph version. Doing so increments the version. A new resolution does not mutate an old trace or grant the requester new permissions.
+**Recorded route** shows the original decision subject to current visibility. **Resolve as…** applies the current user's permissions to the same work plan. An administrator can change availability with an explanation and a matching graph version. Doing so increments the version. A new resolution shows newly selected resources, how many nodes dropped out and which capabilities changed paths. It records a recheck event in the audit history without adding the viewer's extra resource names. The original route and evidence stay intact. The requester keeps their existing permissions.
+
+API clients can select either `purpose=inspection_maintenance` or `purpose=incident_investigation` on the graph summary, node and edge endpoints. The default is incident investigation. Previewing a request checks access without reading protected records or running agents.
 
 ## Evidence and memory
 
