@@ -9,12 +9,48 @@ from backend.app.core.config import settings
 from backend.app.core.errors import AuthenticationError, ConflictError
 from backend.app.core.security import verify_password
 from backend.app.domain.models import Principal, Session, RoleEnum
-from backend.app.repositories.base import get_repository
+from backend.app.repositories.base import get_repository, tenant_key
+from backend.app.repositories.seed import DEMO_TENANT
+from backend.app.services.policy import valid_subject, scope_key
 from backend.app.services.audit import AuditService, now_iso
 
 
 def session_key(token: str):
     return hmac.digest(settings.get_secret_key().encode(), token.encode(), "sha256").hex()
+
+
+_PROFILE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
+_ABSENT_HASH = "pbkdf2_sha256$600000$" + "0" * 32 + "$" + "0" * 64
+
+
+def active_member(data, meta):
+    """Require the account and current graph to belong to the same enabled workspace."""
+    if not data or not meta or not meta.get("version"):
+        return None
+    tenant = data.get("tenant_id")
+    demo = tenant == DEMO_TENANT
+    if (
+        not tenant
+        or tenant != meta.get("tenant_id")
+        or data.get("disabled")
+        or not data.get("password_hash")
+        or bool(data.get("synthetic")) != demo
+        or (demo and (not settings.LARA_DEMO or not meta.get("synthetic")))
+        or (settings.production and meta.get("synthetic") is not False)
+        or not data.get("roles")
+        or not set(data["roles"]) <= {r.value for r in RoleEnum}
+        or ("auditor" in data["roles"] and len(data["roles"]) != 1)
+    ):
+        return None
+    principal = Principal.model_validate(data)
+    if not valid_subject(principal):
+        return None
+    # An auditor or platform administrator may be outside operational departments.
+    if "work_scopes" in meta and not set(principal.roles) & {"auditor", "runtime_admin"}:
+        scope = scope_key(principal.attributes["project"], principal.attributes["department"])
+        if scope not in meta["work_scopes"]:
+            return None
+    return principal
 
 
 class IdentityService:
@@ -24,18 +60,10 @@ class IdentityService:
 
     def get_principal(self, principal_id: str) -> Principal | None:
         data = self.repo.get("principals", principal_id)
-        if (
-            not data
-            or not data.get("tenant_id")
-            or data.get("principal_id") != principal_id
-            or data.get("disabled")
-            or (data.get("synthetic") and not settings.LARA_DEMO)
-            or data.get("attributes", {}).get("employment_status") != "active"
-            or not data.get("roles")
-            or not set(data["roles"]) <= {r.value for r in RoleEnum}
-        ):
+        if not data or not data.get("tenant_id") or data.get("principal_id") != principal_id:
             return None
-        return Principal.model_validate(data)
+        meta = self.repo.get("graph_meta", tenant_key(data["tenant_id"], "current"))
+        return active_member(data, meta)
 
     def authenticate_demo_principal(
         self, principal_id: str, password: str | None = None, *, demo: bool | None = None
@@ -46,12 +74,8 @@ class IdentityService:
             raise AuthenticationError("Demo identity unavailable")
         if not password and is_demo and demo is not False:
             password = settings.DEMO_PASSWORD
-        if (
-            not data
-            or not password
-            or not verify_password(password, data.get("password_hash"))
-            or not self.get_principal(principal_id)
-        ):
+        verified = verify_password(password, (data or {}).get("password_hash") or _ABSENT_HASH)
+        if not verified or not data or not self.get_principal(principal_id):
             raise AuthenticationError("Invalid credentials or inactive account")
         now = datetime.now(timezone.utc)
         session = Session(
@@ -84,7 +108,7 @@ class IdentityService:
         roles,
         attributes,
         password_hash,
-        tenant_id="demo-enterprise",
+        tenant_id: str,
         force_reset=False,
         actor="system:bootstrap",
     ):
@@ -92,10 +116,24 @@ class IdentityService:
             r"pbkdf2_sha256\$\d+\$[\da-f]+\$[\da-f]{64}", password_hash
         ):
             raise ValueError("A valid salted password hash is required")
+        if tenant_id == DEMO_TENANT:
+            raise ValueError("Use an imported workspace for provisioned accounts")
         if not all(
-            re.fullmatch(r"[a-zA-Z0-9._-]{1,80}", value) for value in (tenant_id, principal_id)
+            _PROFILE_ID.fullmatch(value)
+            for value in (
+                tenant_id,
+                principal_id,
+                attributes.get("department", ""),
+                attributes.get("project", ""),
+            )
         ):
-            raise ValueError("Invalid tenant or principal ID")
+            raise ValueError("Invalid tenant, principal, department or project ID")
+        if not 1 <= len(display_name.strip()) <= 140:
+            raise ValueError("Provide a display name of up to 140 characters")
+        if "auditor" in roles and len(roles) != 1:
+            raise ValueError("Auditors must have a dedicated read-only account")
+        if attributes.get("clearance") not in {"internal", "confidential", "restricted"}:
+            raise ValueError("Invalid clearance")
         if not roles or not set(roles) <= {r.value for r in RoleEnum}:
             raise ValueError("Choose one or more valid roles")
         if not all(
@@ -110,7 +148,7 @@ class IdentityService:
             return {"status": "exists", "principal_id": principal_id, "action": "retained"}
         principal = {
             "principal_id": principal_id,
-            "display_name": display_name,
+            "display_name": display_name.strip(),
             "roles": roles,
             "attributes": attributes,
             "tenant_id": tenant_id,

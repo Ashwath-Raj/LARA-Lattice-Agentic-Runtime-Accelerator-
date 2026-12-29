@@ -91,7 +91,16 @@ class HighwayResolver:
             raise _unavailable() from None
         if not meta or meta.get("tenant_id") != principal.tenant_id or not meta.get("version"):
             raise _unavailable()
-        return {**meta, "graph_version": meta["version"]}
+        return self._public_version(meta)
+
+    @staticmethod
+    def _public_version(meta):
+        return {
+            "version": meta["version"],
+            "graph_version": meta["version"],
+            "updated_at": meta.get("updated_at"),
+            "synthetic": bool(meta.get("synthetic")),
+        }
 
     def _snapshot(self, principal):
         tenant = principal.tenant_id
@@ -410,4 +419,4 @@ class HighwayResolver:
                 details={"reason": reason, "enabled": enabled, "graph_version": version + 1},
             ),
         )
-        return new_meta
+        return self._public_version(new_meta)

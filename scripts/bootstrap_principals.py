@@ -25,8 +25,8 @@ def main():
     )
     args = parser.parse_args()
     password = os.environ.pop("LARA_BOOTSTRAP_PASSWORD", None) or getpass("Initial password: ")
-    if len(password) < 16:
-        parser.error("Use a password with at least 16 characters")
+    if not 16 <= len(password) <= 512:
+        parser.error("Use a password with 16 to 512 characters")
     result = IdentityService().bootstrap_principal(
         args.principal_id,
         args.display_name,

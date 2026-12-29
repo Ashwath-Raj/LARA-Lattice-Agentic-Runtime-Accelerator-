@@ -5,6 +5,7 @@ from backend.app.core.config import settings
 from backend.app.core.dependencies import get_current_principal
 from backend.app.domain.models import Principal
 from backend.app.repositories.base import get_repository, tenant_key
+from backend.app.services.identity import active_member
 
 router = APIRouter(prefix="/health", tags=["health"])
 
@@ -19,7 +20,11 @@ def readiness(response: Response):
     try:
         repo = get_repository()
         # Liveness and readiness do not invoke a model or leak profile details.
-        ready = bool(repo.list("graph_meta") and repo.list("principals"))
+        workspaces = {m["tenant_id"]: m for m in repo.list("graph_meta") if m.get("tenant_id")}
+        ready = any(
+            active_member(account, workspaces.get(account.get("tenant_id")))
+            for account in repo.list("principals")
+        )
     except Exception:
         ready = False
     if not ready:

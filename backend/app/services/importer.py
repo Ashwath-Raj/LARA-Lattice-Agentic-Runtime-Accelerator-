@@ -140,6 +140,9 @@ def install(repo: BaseRepository, workspace: Workspace, expected_version: int = 
         "version": expected_version + 1,
         "updated_at": now_iso(),
         "format": workspace.format,
+        "work_scopes": sorted(
+            {scope_key(asset.project, asset.department) for asset in workspace.assets}
+        ),
         "manifest_hash": fingerprint(workspace.model_dump(mode="json")),
     }
     writes[meta_key] = meta
