@@ -52,7 +52,7 @@ GitHub requires an up-to-date pull request, including for administrators. The [b
 
 GitHub waits for branch protection before merging. Squash and rebase merging are disabled so the original commits keep their identities. A failed check, conflict or outdated head can hold the merge. Fix the issue on the PR branch and let CI run again. Disable auto-merge on the PR to hold it for review. Ordinary pushes do not re-enable a manually disabled request.
 
-A merge performed by GitHub Actions can suppress the usual push workflow. [Deliver auto-merged main](../.github/workflows/auto-merge-delivery.yml) checks the PR after successful CI or enrollment, reads the merge commit and requests a build only if it is still the tip of `main` and no build exists for that merge. The job accepts no checkout, cache or PR artifacts. Its Actions write permission is used to dispatch **Portable CI and delivery** on `main`. If delivery is interrupted, run that workflow manually on `main` to resume delivery.
+A merge performed by GitHub Actions can suppress the usual push workflow. [Deliver auto-merged main](../.github/workflows/auto-merge-delivery.yml) uses the PR number from the event when available and retries the commit and branch lookups while GitHub indexes the merge. It requests a build only for a bot merge that still heads `main` and has no push or manual build. The job accepts no checkout, cache or PR artifacts. Its Actions write permission is used to dispatch **Portable CI and delivery** on `main`. If delivery is interrupted, run that workflow manually on `main` to resume delivery.
 
 Same-repository PRs retain a review ZIP for seven days. Fork PRs retain a ZIP for one day to support the installer checks. Treat all PR artifacts as untrusted. A PR's `REVISION` can refer to a temporary merge commit. Deploy only a verified build from `main`.
 
@@ -117,7 +117,7 @@ The [image overlay](../compose.image.yaml) uses the loaded image and the same lo
 
 ## Promote a checked build
 
-Every ordinary PR merged into `main` starts an automatic stable release. It uses the repository’s built-in GitHub token. The [release workflow](../.github/workflows/prepare-release.yml) runs after a successful **Portable CI and delivery** run on protected `main`, including builds dispatched after automatic merges.
+Every ordinary PR merged into `main` starts an automatic stable release. It uses the repository’s built-in GitHub token. The last job of **Portable CI and delivery** on protected `main` sends its run ID directly to the [release workflow](../.github/workflows/prepare-release.yml). Its job summary links to the requested run. The release workflow waits for the build to report success before processing any merge. This also covers builds started by GitHub Actions after automatic merges.
 
 ### Choose the version
 
@@ -150,7 +150,7 @@ gh workflow run prepare-release.yml --ref main -f verify_only=true
 gh workflow run verify-release.yml --ref main -f tag=latest
 ```
 
-- **Check failed** — Inspect the failed job in the summary. Reproduce it locally or rerun a transient failure. Correct source problems on a branch. A failed or skipped platform check blocks signing.
+- **Check failed** — Inspect the failed job in the summary. Reproduce it locally or rerun a transient failure. Correct source problems on a branch. A failed or skipped platform check blocks signing. If GitHub delayed the PR lookup, rerun **Deliver auto-merged main**. If the final dispatch failed, rerun the failed job in **Portable CI and delivery**.
 - **Promotion failed** — Rerun the failed jobs of the original release workflow to resume an interrupted upload from the same build. A conflicting draft, changed asset or existing tag needs maintainer investigation. Leave published releases intact and use a fresh version for corrections.
 - **Download verification failed** — Check the tag commit, failed URL and hash. Rerun for that exact tag after a transient network failure. Hold deployment if a digest or attestation differs and use the last verified release.
 - **Deployment rollback** — Stop the affected service, retain the database and matching attachments, and restore the previous verified package with its configuration. Confirm storage compatibility and check liveness, readiness and a signed-in workflow before admitting traffic.
