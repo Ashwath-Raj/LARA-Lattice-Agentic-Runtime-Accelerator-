@@ -111,7 +111,7 @@ function CaseBody({task,reload}:{task:Task;reload:()=>void}) {
       {approval && <Link href={approvalLink(approval)} className={'case-approval '+(task.status==='AWAITING_APPROVAL'?'waiting':'')}>
         <Clock3 size={22}/><div><strong>{task.status==='AWAITING_APPROVAL'?'Awaiting independent supervisor approval':'Maintenance review'}</strong>
         <small>{task.status==='AWAITING_APPROVAL'?'Review the verified package before a simulated submission.':'Inspect the decision, reason and policy record.'}</small></div>
-        <span>View review <ArrowRight size={16}/></span>
+        <span>Open approval <ArrowRight size={16}/></span>
       </Link>}
       {task.redacted?<div className="columns">
         <div className="stack"><Notice tone="policy">This identity has access to the trace. The request, route and source material are restricted.</Notice><Timeline task={task}/></div>

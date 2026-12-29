@@ -32,6 +32,7 @@
 .timeline li time,.timeline li small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums }
 .timeline li strong { font-weight: 590 }
 @media(max-width:620px) {
+  .page-head .btn { padding: 9px 12px; font-size: 13px; min-height: 40px }
   .case-approval { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; padding: 15px }
   .case-approval span { margin: 4px 0 0; grid-column: 2 }
   .case-approval>svg { align-self: start }
