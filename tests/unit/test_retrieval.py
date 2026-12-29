@@ -1,148 +1,98 @@
 import pytest
-from backend.app.domain.models import Principal
-from backend.app.services.retrieval import DeterministicKnowledgeRetrievalEngine
-from backend.app.repositories.base import get_repository
-from backend.app.core.errors import AuthenticationError
+
+from backend.app.core.errors import ConflictError, PolicyDeniedError
+from backend.app.services.highways import HighwayResolver
+from backend.app.services.retrieval import (
+    DeterministicKnowledgeRetrievalEngine,
+    compare_observations,
+)
+
+QUERY = "Review INC-204 on P-204 against the current procedure."
+
 
 @pytest.fixture
-def repo():
-    return get_repository()
+def engine(repo):
+    return DeterministicKnowledgeRetrievalEngine(repo)
 
-@pytest.fixture
-def retrieval_engine(repo):
-    return DeterministicKnowledgeRetrievalEngine(repo=repo)
 
-@pytest.fixture
-def operator_principal():
-    return Principal(
-        principal_id="usr_operator_01",
-        display_name="Maya Operator",
-        roles=["operator"],
-        attributes={"department": "operations", "clearance": "internal"},
-        tenant_id="demo-enterprise"
-    )
+def test_authorized_source_retrieval_operator(engine, actor):
+    result = engine.retrieve(QUERY, actor())
+    assert not result.issues
+    assert result.procedure["revision"] == "3.2"
+    assert result.procedure["status"] == "CURRENT"
+    assert result.observations[0]["value"] == 7.2
+    assert result.observations[0]["unit"] == "mm/s"
+    assert all(len(e.provenance["sha256"]) == 64 for e in result.evidence)
+    assert not {"source:vendor-contract", "source:sop-obsolete"} & {
+        e.source_id for e in result.evidence
+    }
 
-@pytest.fixture
-def supervisor_principal():
-    return Principal(
-        principal_id="usr_supervisor_01",
-        display_name="Ravi Supervisor",
-        roles=["supervisor"],
-        attributes={"department": "operations", "clearance": "confidential"},
-        tenant_id="demo-enterprise"
-    )
 
-def test_authorized_source_retrieval_operator(retrieval_engine, operator_principal):
-    result = retrieval_engine.retrieve(
-        query="Investigate P-204 cavitation and SOP-MNT-014 maintenance envelope",
-        principal=operator_principal
-    )
-    assert result.principal_id == "usr_operator_01"
-    assert result.tenant_id == "demo-enterprise"
-    # Operator should have incident-log, asset-registry, maintenance-history, sop-current
-    assert "source:incident-log" in result.permitted_sources
-    assert "source:asset-registry" in result.permitted_sources
-    assert "source:sop-current" in result.permitted_sources
-    assert "source:vendor-contract" not in result.permitted_sources
+def test_authorized_source_retrieval_supervisor(engine, actor):
+    result = engine.retrieve(QUERY, actor("supervisor"))
+    vendor = next(e for e in result.evidence if e.source_id == "source:vendor-contract")
+    assert vendor.context_only and vendor.classification == "CONFIDENTIAL"
 
-    # Check evidence items
-    assert len(result.evidence) > 0
-    # Every evidence item must come from permitted sources
-    for ev in result.evidence:
-        assert ev.source_id in result.permitted_sources
-        assert ev.confidence > 0
-        assert ev.relevance_score > 0
-        assert ev.source_revision != ""
-        assert ev.retrieved_at != ""
-        assert "tenant_id" in ev.provenance
 
-def test_unauthorized_source_exclusion_operator(retrieval_engine, operator_principal):
-    result = retrieval_engine.retrieve(
-        query="Inspect vendor warranty terms and Asterion contract for P-204",
-        principal=operator_principal
-    )
-    # Vendor contract must be in excluded_sources for operator
-    excluded_sids = [e["source_id"] for e in result.excluded_sources]
-    assert "source:vendor-contract" in excluded_sids
-    # Evidence must not contain vendor contract content
-    for ev in result.evidence:
-        assert ev.source_id != "source:vendor-contract"
+def test_cross_tenant_isolation_and_missing_identity(engine, actor, repo):
+    route = HighwayResolver(repo).resolve_routes(actor(), "task")
+    with pytest.raises(PolicyDeniedError):
+        engine.retrieve(QUERY, actor("supervisor"), route=route)
+    with pytest.raises(PolicyDeniedError):
+        engine.retrieve(QUERY, None)
+    repo.update("sources", "incidents", {"tenant_id": "other"})
+    with pytest.raises(PolicyDeniedError):
+        engine.retrieve(QUERY, actor())
 
-def test_authorized_source_retrieval_supervisor(retrieval_engine, supervisor_principal):
-    result = retrieval_engine.retrieve(
-        query="Inspect vendor warranty terms and Asterion contract for P-204",
-        principal=supervisor_principal
-    )
-    # Supervisor has confidential clearance and can access vendor contract
-    assert "source:vendor-contract" in result.permitted_sources
-    vendor_evidence = [ev for ev in result.evidence if ev.source_id == "source:vendor-contract"]
-    assert len(vendor_evidence) > 0
-    assert vendor_evidence[0].classification == "CONFIDENTIAL"
 
-def test_cross_tenant_isolation(retrieval_engine, operator_principal):
-    # Register an alien tenant source
-    retrieval_engine.register_source({
-        "source_id": "source:alien-confidential-log",
-        "title": "Alien Corp Incident Log",
-        "tenant_id": "alien-corp",
-        "classification": "INTERNAL",
-        "status": "ACTIVE",
-        "revision": "1.0",
-        "trust_score": 0.99,
-        "allowed_roles": ["operator", "supervisor"],
-        "records": [{"incident_id": "INC-ALIEN-99", "summary": "Top secret alien data"}]
-    })
+def test_stale_route_is_rejected(engine, actor, repo):
+    route = HighwayResolver(repo).resolve_routes(actor(), "task")
+    repo.update("graph_meta", "current", {"version": 2})
+    with pytest.raises(ConflictError):
+        engine.retrieve(QUERY, actor(), route=route)
 
-    result = retrieval_engine.retrieve(
-        query="INC-ALIEN-99 Top secret alien data",
-        principal=operator_principal
-    )
-    # Must not appear in permitted_sources or evidence
-    assert "source:alien-confidential-log" not in result.permitted_sources
-    for ev in result.evidence:
-        assert ev.source_id != "source:alien-confidential-log"
-        assert "alien" not in ev.content.lower()
 
-def test_missing_identity_fails_closed(retrieval_engine):
-    with pytest.raises(AuthenticationError):
-        retrieval_engine.retrieve(
-            query="Investigate P-204",
-            principal=None
-        )
+def test_source_unavailability_exclusion(engine, actor, repo):
+    repo.update("graph_nodes", "source:incident-log", {"available": False})
+    with pytest.raises(PolicyDeniedError):
+        engine.retrieve(QUERY, actor())
 
-def test_source_unavailability_exclusion(retrieval_engine, supervisor_principal):
-    # Mark asset registry as unavailable
-    retrieval_engine.update_source_status("source:asset-registry", "UNAVAILABLE")
-    try:
-        result = retrieval_engine.retrieve(
-            query="Asset threshold for P-204",
-            principal=supervisor_principal
-        )
-        assert "source:asset-registry" not in result.permitted_sources
-        excluded_map = {e["source_id"]: e["reason_code"] for e in result.excluded_sources}
-        assert "source:asset-registry" in excluded_map
-        assert excluded_map["source:asset-registry"] == "SOURCE_UNAVAILABLE"
-    finally:
-        retrieval_engine.update_source_status("source:asset-registry", "ACTIVE")
 
-def test_obsolete_sop_exclusion(retrieval_engine, operator_principal):
-    # Regular operational query must exclude obsolete SOP
-    result = retrieval_engine.retrieve(
-        query="SOP-MNT-014 pump maintenance steps",
-        principal=operator_principal
-    )
-    excluded_map = {e["source_id"]: e["reason_code"] for e in result.excluded_sources}
-    assert "source:sop-obsolete" in excluded_map
-    assert excluded_map["source:sop-obsolete"] == "SOURCE_OBSOLETE"
-    # Permitted sources should contain the current SOP
-    assert "source:sop-current" in result.permitted_sources
+def test_obsolete_sop_exclusion(engine, repo, actor):
+    repo.update("sources", "sop-current", {"revision": "2.1", "status": "OBSOLETE"})
+    result = engine.retrieve(QUERY, actor())
+    assert result.issues and not result.procedure
 
-def test_ranking_determinism(retrieval_engine, operator_principal):
-    res1 = retrieval_engine.retrieve(query="Pump P-204 vibration threshold", principal=operator_principal)
-    res2 = retrieval_engine.retrieve(query="Pump P-204 vibration threshold", principal=operator_principal)
 
-    assert len(res1.evidence) == len(res2.evidence)
-    for ev1, ev2 in zip(res1.evidence, res2.evidence):
-        assert ev1.source_id == ev2.source_id
-        assert ev1.relevance_score == ev2.relevance_score
-        assert ev1.confidence == ev2.confidence
+def test_ranking_determinism(engine, actor):
+    first = engine.retrieve(QUERY, actor())
+    second = engine.retrieve(QUERY, actor())
+    assert [e.evidence_id for e in first.evidence] == [e.evidence_id for e in second.evidence]
+    assert first.ranking_explanation["route_id"] != second.ranking_explanation["route_id"]
+
+
+def test_paged_catalogue_limits_before_disclosure(repo, actor, engine):
+    row = repo.get("sources", "incidents")["records"][0]
+    rows = [dict(row, incident_id=f"INC-{n}") for n in range(120)]
+    rows.insert(0, dict(row, incident_id="INC-SECRET", department="other"))
+    repo.update("sources", "incidents", {"records": rows})
+
+    def reports(**args):
+        return engine.catalogue(actor(), purpose="incident_investigation", **args)[
+            "incident_investigation"
+        ]
+
+    assert len(reports()) == 100
+    assert reports(offset=100)[0]["incident_id"] == "INC-100"
+    assert reports(pin="INC-119")[0]["incident_id"] == "INC-119"
+    assert len(reports(q="inc-11")) == 11
+    assert not reports(q="secret")
+    assert "observations" not in reports()[0]
+
+
+def test_units_do_not_silently_convert(repo):
+    asset = repo.get("sources", "assets")["records"][0]
+    report = repo.get("sources", "incidents")["records"][0]
+    report["observations"][0]["unit"] = "other"
+    _, errors = compare_observations(report, asset)
+    assert errors

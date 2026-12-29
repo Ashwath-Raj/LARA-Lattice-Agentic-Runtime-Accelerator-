@@ -1,33 +1,61 @@
+import json
+
 import pytest
-from backend.app.domain.models import Principal
+
+from backend.app.core.config import settings
 from backend.app.services.highways import HighwayResolver
-from backend.app.repositories.base import InMemoryRepository
 
-@pytest.fixture
-def highway_resolver():
-    repo = InMemoryRepository()
-    return HighwayResolver(repo)
 
-def test_highway_resolution_operator(highway_resolver):
-    operator = Principal(principal_id="usr_operator_01", display_name="Operator", roles=["operator"], attributes={"clearance": "internal"})
-    res = highway_resolver.resolve_routes(operator, "task_100")
+def test_highway_resolution_operator(repo, actor):
+    route = HighwayResolver(repo).resolve_routes(actor(), "example")
+    assert route["status"] == "RESOLVED"
+    assert "source:vendor-contract" not in json.dumps(route)
+    assert {"source:incident-log", "source:sop-current", "source:asset-registry"} <= set(
+        route["permitted_sources"]
+    )
+    assert "tool:maintenance-request" not in route["permitted_tools"]
+    assert "RESTRICTED_SOURCE" in {r["reason_code"] for r in route["excluded_candidates"]}
+    assert sum(route["weights"].values()) == pytest.approx(1)
+    for path in route["selected_paths"]:
+        assert len(path["path"]) == len(set(path["path"]))
+        assert len(path["edge_ids"]) <= settings.GRAPH_MAX_DEPTH
+        assert 0 <= path["score"] <= 1
+        assert all(
+            path["score"] >= p["score"]
+            for p in route["alternatives"]
+            if p["capability"] == path["capability"]
+        )
 
-    assert "source:incident-log" in res["permitted_sources"]
-    assert "source:asset-registry" in res["permitted_sources"]
-    assert "source:sop-current" in res["permitted_sources"]
-    # Vendor contract is confidential, must NOT be permitted for operator
-    assert "source:vendor-contract" not in res["permitted_sources"]
 
-    # Safe calculator is permitted
-    assert "tool:calculator-safe" in res["permitted_tools"]
-    # Equipment control must be excluded
-    assert "tool:equipment-control" not in res["permitted_tools"]
+def test_highway_resolution_supervisor(repo, actor):
+    resolver = HighwayResolver(repo)
+    supervisor = resolver.resolve_routes(actor("supervisor"), "one")
+    operator = resolver.resolve_routes(actor(), "two")
+    assert "source:vendor-contract" in supervisor["permitted_sources"]
+    assert "tool:maintenance-request" in supervisor["permitted_tools"]
+    assert not set(operator["permitted_sources"]) - set(supervisor["permitted_sources"])
+    assert "source:vendor-contract" not in operator["permitted_sources"]
 
-def test_highway_resolution_supervisor(highway_resolver):
-    supervisor = Principal(principal_id="usr_supervisor_01", display_name="Supervisor", roles=["supervisor"], attributes={"clearance": "confidential"})
-    res = highway_resolver.resolve_routes(supervisor, "task_101")
 
-    # Supervisor has confidential clearance, so vendor contract is permitted
-    assert "source:vendor-contract" in res["permitted_sources"]
-    assert "tool:maintenance-request" in res["permitted_tools"]
-    assert "tool:equipment-control" not in res["permitted_tools"]
+def test_resource_availability_invalidates_cached_topology(repo, actor):
+    resolver = HighwayResolver(repo)
+    before = resolver.resolve_routes(actor(), "a")
+    resolver.set_enabled(
+        actor("admin"),
+        "nodes",
+        "source:sop-current",
+        False,
+        before["graph_version"],
+        "Checking effective revision",
+    )
+    after = resolver.resolve_routes(actor(), "b")
+    assert after["status"] == "BLOCKED"
+    assert after["graph_version"] == before["graph_version"] + 1
+    assert "source:sop-obsolete" not in after["permitted_sources"]
+
+
+def test_bound_is_visible_and_cannot_bypass_missing_capabilities(repo, actor, monkeypatch):
+    monkeypatch.setattr(settings, "GRAPH_MAX_PATHS", 1)
+    route = HighwayResolver(repo).resolve_routes(actor(), "bounded")
+    assert route["status"] == "BLOCKED"
+    assert any(r["reason_code"] == "TRAVERSAL_BOUND" for r in route["excluded_candidates"])
