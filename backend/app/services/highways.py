@@ -365,6 +365,7 @@ class HighwayResolver:
             if n.get("status") == "ACTIVE"
             and n.get("classification") == "INTERNAL"
             and n.get("node_id") != "tool:equipment-control"
+            and not (n.get("node_id") == "tool:goboxd-sandbox" and settings.GOBOXD_KILL_SWITCH)
         ]
         ids = {n["node_id"] for n in node_list}
         return {

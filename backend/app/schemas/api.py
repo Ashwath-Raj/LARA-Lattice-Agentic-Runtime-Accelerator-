@@ -172,13 +172,14 @@ class GraphSummaryResponse(BaseModel):
 
 
 class SandboxRunRequest(BaseModel):
-    language: str
-    source: str
+    model_config = ConfigDict(extra="forbid")
+    language: str = Field(min_length=1, max_length=12)
+    source: str = Field(min_length=1, max_length=65536)
     source_filename: Optional[str] = None
     artifact_filename: Optional[str] = None
-    flags: Optional[List[str]] = None
-    tests: List[Dict[str, str]] = Field(default_factory=list)
-    task_id: str
+    flags: Optional[List[str]] = Field(None, max_length=12)
+    tests: List[Dict[str, str]] = Field(default_factory=list, max_length=10)
+    task_id: str = Field(pattern=r"^tsk_[a-f0-9]{16}$")
 
 
 class SandboxRunResponse(BaseModel):

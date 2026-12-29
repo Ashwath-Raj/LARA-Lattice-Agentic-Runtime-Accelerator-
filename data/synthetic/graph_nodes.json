@@ -441,5 +441,27 @@
     ],
     "document_key": "memory",
     "latency_ms": 10
+  },
+  {
+    "node_id": "tool:goboxd-sandbox",
+    "tenant_id": "demo-enterprise",
+    "type": "tool",
+    "name": "Registered sandbox check",
+    "classification": "INTERNAL",
+    "allowed_roles": [
+      "operator",
+      "supervisor",
+      "runtime_admin"
+    ],
+    "purposes": [
+      "incident_investigation",
+      "inspection_maintenance"
+    ],
+    "status": "ACTIVE",
+    "synthetic": true,
+    "trust_score": 0.95,
+    "capabilities": [
+      "registered_check"
+    ]
   }
 ]

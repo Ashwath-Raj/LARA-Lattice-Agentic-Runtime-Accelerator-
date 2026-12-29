@@ -100,6 +100,8 @@ def graph_gate(p, record, purpose):
     """Neither an edge nor a node can independently confer access."""
     if not record or record.get("tenant_id") != p.tenant_id:
         return "UNAVAILABLE"
+    if record.get("node_id") == "tool:goboxd-sandbox" and settings.GOBOXD_KILL_SWITCH:
+        return "UNAVAILABLE"
     if not set(p.roles).intersection(record.get("allowed_roles") or ()):
         return "ROLE_NOT_ENTITLED"
     if purpose not in (record.get("purposes") or ()):
@@ -220,10 +222,34 @@ class PolicyEngine:
         if action == "sandbox.execute":
             if (
                 settings.GOBOXD_KILL_SWITCH
+                or not settings.GOBOXD_PROGRAMS
                 or not entitled(p, action)
-                or purpose != "task_code_execution"
+                or resource_id != "tool:goboxd-sandbox"
+                or purpose not in WORK_PURPOSES
+                or not ctx.get("task_id")
+                or scope is not None
             ):
                 return deny("SANDBOX_EXECUTION_DENIED")
+            task = self.repo.get("tasks", ctx["task_id"])
+            route = (task or {}).get("route") or {}
+            meta = self.repo.get("graph_meta", tenant_key(p.tenant_id, "current"))
+            if (
+                not task
+                or not matches_work(p, task)
+                or task["created_by"] != p.principal_id
+                or task.get("credential_version") != p.credential_version
+                or task.get("status") not in {"RETRIEVING", "DELEGATING", "VERIFYING"}
+                or task["purpose"] != purpose
+                or route.get("status") != "RESOLVED"
+                or resource_id not in route.get("permitted_tools", [])
+                or not meta
+                or route.get("graph_version") != meta["version"]
+                or datetime.fromisoformat(task["deadline"]) <= datetime.now(timezone.utc)
+            ):
+                return deny("SANDBOX_GRANT_REQUIRED")
+            node = self.repo.get("graph_nodes", tenant_key(p.tenant_id, resource_id))
+            if graph_gate(p, node, purpose):
+                return deny("SANDBOX_UNAVAILABLE")
             return result("ALLOW", "SCOPED_SANDBOX_ACCESS")
         if action == "audit.read":
             if entitled(p, "audit.read.full"):

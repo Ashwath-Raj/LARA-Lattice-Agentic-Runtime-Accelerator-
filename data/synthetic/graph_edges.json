@@ -371,5 +371,25 @@
     "enabled": true,
     "status": "ACTIVE",
     "synthetic": true
+  },
+  {
+    "edge_id": "edge:registered-check",
+    "tenant_id": "demo-enterprise",
+    "source_node": "agent:analysis",
+    "target_node": "tool:goboxd-sandbox",
+    "relationship": "can_invoke",
+    "allowed_roles": [
+      "operator",
+      "supervisor",
+      "runtime_admin"
+    ],
+    "purposes": [
+      "incident_investigation",
+      "inspection_maintenance"
+    ],
+    "trust_score": 0.95,
+    "enabled": true,
+    "status": "ACTIVE",
+    "synthetic": true
   }
 ]

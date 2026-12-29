@@ -17,8 +17,6 @@ def seed_demo(repo: BaseRepository):
         raise RuntimeError("Synthetic data is disabled in production")
     marker = ("demo_seed", "status")
     current = repo.get(*marker)
-    if current and current.get("seed_version") == SEED_VERSION:
-        return
     path = ROOT / "data" / "synthetic"
 
     def read(name):
@@ -28,6 +26,27 @@ def seed_demo(repo: BaseRepository):
     meta = repo.get("graph_meta", "current")
     if meta and meta.get("tenant_id") != DEMO_TENANT:
         raise RuntimeError("Use a separate database for synthetic data")
+    if current and current.get("seed_version") == SEED_VERSION:
+        # Existing demos acquire the optional route only on explicit activation.
+        # Never replace manually managed availability or change pending tasks at startup.
+        if meta and not settings.GOBOXD_KILL_SWITCH:
+            additions = {}
+            for kind, field, key in (
+                ("graph_nodes", "node_id", "tool:goboxd-sandbox"),
+                ("graph_edges", "edge_id", "edge:registered-check"),
+            ):
+                if repo.get(kind, key) is None:
+                    additions[kind, key] = next(item for item in read(kind) if item[field] == key)
+            if additions:
+                graph = ("graph_meta", "current")
+                repo.commit(
+                    {
+                        **additions,
+                        graph: {**meta, "version": meta["version"] + 1, "updated_at": now},
+                    },
+                    {**dict.fromkeys(additions), graph: meta},
+                )
+        return
     changes: Changes = {}
     checks = {marker: current, ("graph_meta", "current"): meta}
     for p in read("users")["principals"]:

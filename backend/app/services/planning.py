@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from backend.app.core.errors import ValidationError
+from backend.app.core.config import settings
 
 Purpose = Literal["incident_investigation", "inspection_maintenance"]
 WORKFLOWS = {
@@ -30,6 +31,7 @@ CAPABILITIES = set(SOURCES) | {
     "revision_check",
     "calculation",
     "maintenance_review",
+    "registered_check",
 }
 
 
@@ -134,6 +136,8 @@ def make_plan(
         "calculation",
     ]
     optional = []
+    if not settings.GOBOXD_KILL_SWITCH and settings.GOBOXD_PROGRAMS:
+        optional.append("registered_check")
     if purpose == "incident_investigation":
         optional.append("commercial_context")
         if re.search(r"\binspection (?:report|records?)\b", text, re.I):

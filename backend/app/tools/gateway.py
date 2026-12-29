@@ -1,4 +1,5 @@
 import hashlib
+import re
 import time
 from typing import Dict, Any, List, Optional
 from backend.app.core.config import settings
@@ -32,46 +33,24 @@ class ToolGateway:
         artifact_filename: Optional[str] = None,
         flags: Optional[List[str]] = None,
         tests: Optional[List[Dict[str, str]]] = None,
-        context: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        context = context or {}
-        # 1. Check administrative kill switch
         if settings.GOBOXD_KILL_SWITCH:
-            raise PolicyDeniedError(
-                "Sandbox execution is currently disabled via administrative kill-switch",
-                code="KILL_SWITCH_ACTIVE",
-            )
-
-        # 2. Verify Task Ownership and Delegation Scope
-
-        task = self.repo.get("tasks", task_id)
-        if not task:
-            raise NotFoundError(f"Task '{task_id}' not found for sandbox execution")
-
-        if task.get("tenant_id") != principal.tenant_id:
-            raise PolicyDeniedError("Cross-tenant sandbox execution is forbidden")
-
-        if (
-            task.get("created_by") != principal.principal_id
-            and "runtime_admin" not in principal.roles
-        ):
-            raise PolicyDeniedError(
-                "Sandbox execution can only be initiated by the task creator or runtime administrator"
-            )
-
-        if task.get("status") not in RUNNING or expired(task["deadline"]):
-            raise PolicyDeniedError("A current task envelope is required")
-        # 3. Policy Authorization
+            raise PolicyDeniedError("Sandbox execution is disabled", code="KILL_SWITCH_ACTIVE")
+        task = require_task(self.repo, principal, task_id)
+        if not can_read_work(principal, task):
+            raise PolicyDeniedError("Current task access required")
         decision = self.policy.evaluate(
             principal=principal,
             action="sandbox.execute",
             resource_id="tool:goboxd-sandbox",
-            purpose="task_code_execution",
+            purpose=task["purpose"],
             context={"task_id": task_id},
         )
         if decision.decision != PolicyDecisionEnum.ALLOW:
             self.audit.record_event(
                 event_type="SANDBOX_EXECUTION_DENIED",
+                tenant_id=principal.tenant_id,
+                trace_id=task["trace_id"],
                 principal_id=principal.principal_id,
                 task_id=task_id,
                 action="sandbox.execute",
@@ -81,7 +60,7 @@ class ToolGateway:
             )
             raise PolicyDeniedError(f"Sandbox execution denied: {decision.reason_code}")
 
-        # 4. Input Validation against strictly enforced security boundaries
+        # Only operator-registered programs may run on the separate host.
         if language not in settings.SANDBOX_ALLOWED_LANGUAGES:
             raise ValidationError(
                 f"Language '{language}' is not in allowed sandbox languages: {settings.SANDBOX_ALLOWED_LANGUAGES}"
@@ -95,7 +74,11 @@ class ToolGateway:
         if len(tests) > 10:
             raise ValidationError(f"Test case count {len(tests)} exceeds maximum allowed of 10")
         for idx, t in enumerate(tests):
-            if not isinstance(t, dict):
+            if (
+                not isinstance(t, dict)
+                or set(t) - {"stdin", "expected_stdout"}
+                or not all(isinstance(v, str) for v in t.values())
+            ):
                 raise ValidationError(f"Test case {idx} must be an object")
             stdin_val = t.get("stdin", "")
             if len(stdin_val.encode("utf-8")) > 32768:  # 32 KB limit
@@ -107,38 +90,33 @@ class ToolGateway:
                     f"Test case {idx} expected_stdout exceeds maximum allowed size of 32 KB"
                 )
 
-        # Filename security validations matching upstream goboxd invariants
-        def validate_filename(fn: Optional[str]):
-            if not fn:
-                return
-            if len(fn) > 128:
-                raise ValidationError("Filename exceeds 128 character limit")
-            if fn.startswith("."):
-                raise ValidationError(
-                    "Filename cannot start with a dot (hidden files / traversal prohibited)"
-                )
-            if "/" in fn or "\\" in fn:
-                raise ValidationError("Filename cannot contain path separators")
-            for ch in fn:
-                if ord(ch) < 0x20 or ord(ch) == 0x7F:
-                    raise ValidationError("Filename contains invalid control character")
-
-        validate_filename(source_filename)
-        validate_filename(artifact_filename)
-
-        # Flag allowlist verification
+        for filename in (source_filename, artifact_filename):
+            if filename and not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}", filename):
+                raise ValidationError("Use a simple filename of up to 128 characters")
         flags = flags or []
-        allowed_flag_prefixes = ["-O0", "-O1", "-O2", "-O3", "-Wall", "-Wextra", "-std="]
-        for f in flags:
-            if not any(
-                f == p or (p.endswith("=") and f.startswith(p)) for p in allowed_flag_prefixes
-            ):
-                raise ValidationError(f"Compiler flag '{f}' is not in allowlist")
+        allowed = {"-O0", "-O1", "-O2", "-O3", "-Wall", "-Wextra"}
+        if language == "c":
+            allowed.update({"-std=c99", "-std=c11", "-std=c17"})
+        if language == "cpp":
+            allowed.update({"-std=c++11", "-std=c++14", "-std=c++17", "-std=c++20"})
+        if len(flags) > 12 or (flags and language == "py3") or not set(flags) <= allowed:
+            raise ValidationError("Unsupported compiler options")
+        digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
+        content_hash = "sha256:" + digest
+        if settings.GOBOXD_PROGRAMS.get(digest) != language:
+            self.audit.record_event(
+                "SANDBOX_EXECUTION_DENIED",
+                principal.principal_id,
+                tenant_id=principal.tenant_id,
+                trace_id=task["trace_id"],
+                task_id=task_id,
+                action="sandbox.execute",
+                policy_decision="DENY",
+                reason_code="PROGRAM_NOT_REGISTERED",
+                details={"language": language, "content_hash": content_hash},
+            )
+            raise PolicyDeniedError("Only registered sandbox programs may run")
 
-        # Compute content hash
-        content_hash = f"sha256:{hashlib.sha256(source.encode('utf-8')).hexdigest()}"
-
-        # 5. Construct server-side validated payload for goboxd
         payload: Dict[str, Any] = {"language": language, "source": source, "tests": tests}
         if source_filename:
             payload["source_filename"] = source_filename
@@ -154,14 +132,17 @@ class ToolGateway:
             }
         }
 
-        if flags:
+        if language in {"c", "cpp"}:
             payload["build"] = {
                 "flags": flags,
-                "limits": {"wall_time_s": 10, "memory_kb": 1048576, "max_processes": 100},
+                "limits": {
+                    "wall_time_s": min(settings.SANDBOX_MAX_WALL_TIME_S, 10),
+                    "memory_kb": settings.SANDBOX_MAX_MEMORY_KB,
+                    "max_processes": settings.SANDBOX_MAX_PROCESSES,
+                },
             }
 
-        # 5. Execute via adapter with timing and error handling
-        start_time = time.time()
+        start_time = time.monotonic()
         self.audit.record_event(
             "SANDBOX_REQUESTED",
             principal.principal_id,
@@ -184,9 +165,8 @@ class ToolGateway:
                 action="sandbox.execute",
             )
             raise
-        duration_ms = int((time.time() - start_time) * 1000)
+        duration_ms = int((time.monotonic() - start_time) * 1000)
 
-        # 6. Audit recording
         self.audit.record_event(
             event_type="SANDBOX_EXECUTION_COMPLETED",
             trace_id=task["trace_id"],
@@ -315,7 +295,7 @@ class ToolGateway:
             {
                 "tool_id": "tool:goboxd-sandbox",
                 "name": "goboxd Linux Isolation Sandbox",
-                "description": "Optional separate goboxd host. Execution requires an active task and enabled sandbox.",
+                "description": "Runs registered checks on a dedicated goboxd host within an authorised route.",
                 "risk_level": "HIGH",
                 "execution_mode": "REMOTE_SANDBOX",
                 "requires_approval": False,
@@ -363,6 +343,10 @@ class ToolGateway:
                 t["action"] == "sandbox.execute"
                 and not settings.GOBOXD_KILL_SWITCH
                 and entitled(principal, "sandbox.execute")
+                and self.policy.evaluate(
+                    principal, "tool.access", t["tool_id"], "incident_investigation"
+                ).decision
+                == "ALLOW"
             )
             or self.policy.evaluate(
                 principal, t["action"], t["tool_id"], "incident_investigation"

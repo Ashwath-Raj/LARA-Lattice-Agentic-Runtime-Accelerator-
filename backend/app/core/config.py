@@ -70,6 +70,7 @@ class Settings(BaseSettings):
     GOBOXD_TLS_CA_CERT_PATH: str | None = None
     GOBOXD_TLS_CLIENT_CERT_PATH: str | None = None
     GOBOXD_TLS_CLIENT_KEY_PATH: str | None = None
+    GOBOXD_PROGRAMS: dict[str, Literal["py3", "cpp", "c"]] = {}
     SANDBOX_MAX_WALL_TIME_S: int = Field(10, ge=1, le=30)
     SANDBOX_MAX_MEMORY_KB: int = Field(1048576, ge=1024, le=1048576)
     SANDBOX_MAX_PROCESSES: int = Field(100, ge=1, le=100)
@@ -132,6 +133,15 @@ class Settings(BaseSettings):
         if not self.GOBOXD_KILL_SWITCH:
             if not self.GOBOXD_INTERNAL_AUTH_TOKEN or len(self.GOBOXD_INTERNAL_AUTH_TOKEN) < 16:
                 raise ValueError("Enabling goboxd requires a private authentication token")
+            if not self.GOBOXD_PROGRAMS or any(
+                len(digest) != 64
+                or any(c not in "0123456789abcdef" for c in digest)
+                or language not in self.SANDBOX_ALLOWED_LANGUAGES
+                for digest, language in self.GOBOXD_PROGRAMS.items()
+            ):
+                raise ValueError(
+                    "Register reviewed SHA-256 digests and languages before enabling goboxd"
+                )
             endpoint = urlsplit(self.GOBOXD_BASE_URL)
             if (
                 not endpoint.hostname
