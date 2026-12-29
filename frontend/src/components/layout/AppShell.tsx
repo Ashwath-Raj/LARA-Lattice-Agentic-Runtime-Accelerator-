@@ -177,7 +177,9 @@ function SearchPanel({ onClose }: { onClose: () => void }) {
     ...(tasks.data ?? []).map((t) => ({
       href: taskLink(t.task_id),
       name: t.title,
-      hint: label(t.status),
+      hint: [t.incident_id || t.inspection_id, 'Attempt ' + t.attempt, label(t.status)]
+        .filter(Boolean)
+        .join(' · '),
       icon: FileSearch,
       extra: [t.task_id, t.asset_id, t.trace_id, t.incident_id, t.inspection_id, t.owner_name].join(' '),
     })),
@@ -220,8 +222,10 @@ function SearchPanel({ onClose }: { onClose: () => void }) {
         {result.map(({ href, name, icon: Icon, hint }, i) => (
           <button key={href} className={i === index ? 'selected' : ''} onClick={() => choose(href)}>
             <Icon size={18} />
-            <span>{name}</span>
-            <small>{hint}</small>
+            <span>
+              {name}
+              <small>{hint}</small>
+            </span>
             <ArrowRight size={15} />
           </button>
         ))}

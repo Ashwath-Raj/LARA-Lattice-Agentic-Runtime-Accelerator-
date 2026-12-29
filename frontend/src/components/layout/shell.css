@@ -395,6 +395,8 @@
   flex: 1;
 }
 .search-results small {
+  display: block;
+  margin-top: 2px;
   color: var(--muted);
   font-weight: 400;
   font-size: 12px;

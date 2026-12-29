@@ -134,10 +134,18 @@
   font-weight: 590;
 }
 @media (max-width: 620px) {
+  .page-head:has(+ .stack .case-columns) .actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(78px, 100%), 1fr));
+    gap: 6px;
+  }
   .page-head:has(+ .stack .case-columns) .btn {
-    padding: 9px 12px;
-    font-size: 13px;
-    min-height: 40px;
+    width: 100%;
+    gap: 6px;
+    flex-direction: column;
+    min-height: 48px;
+    padding: 8px 4px;
+    font-size: 12px;
   }
   .case-approval {
     display: grid;
@@ -154,5 +162,22 @@
   }
   .case-approval strong {
     font-size: 15px;
+  }
+}
+
+@media (max-width: 450px) {
+  .stack:has(> .case-columns) > .segments {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .stack:has(> .case-columns) > .segments button {
+    font-size: 12px;
+    padding-inline: 2px;
+  }
+}
+@media (max-width: 380px) {
+  .stack:has(> .case-columns) > .segments {
+    grid-template-columns: 1fr 1fr;
   }
 }
