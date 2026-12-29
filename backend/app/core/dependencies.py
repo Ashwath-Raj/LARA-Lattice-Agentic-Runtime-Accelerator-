@@ -21,6 +21,11 @@ def get_current_principal(request: Request) -> Principal:
         raise AuthenticationError("Authentication session cookie or Bearer token is required")
 
     principal = identity_service.validate_session(session_id)
+    # The header can only narrow a valid session. A stale tab must never act under
+    # another identity after a supervisor switches profiles in the same browser.
+    expected = request.headers.get("X-Lara-Principal")
+    if expected and expected != principal.principal_id:
+        raise AuthenticationError("The active identity changed. Sign in again.")
     principal._session_id = session_id
     return principal
 

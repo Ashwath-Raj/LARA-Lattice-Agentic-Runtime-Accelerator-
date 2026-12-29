@@ -59,7 +59,13 @@ if settings.CORS_ALLOWED_ORIGINS:
         allow_origins=settings.CORS_ALLOWED_ORIGINS,
         allow_credentials=True,
         allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["Content-Type", "Authorization", "Idempotency-Key", "X-Request-ID"],
+        allow_headers=[
+            "Content-Type",
+            "Authorization",
+            "Idempotency-Key",
+            "X-Request-ID",
+            "X-Lara-Principal",
+        ],
     )
 
 
@@ -180,6 +186,7 @@ static_dir = Path(__file__).resolve().parent / "static"
 
 @app.get("/", include_in_schema=False)
 @app.get("/login", include_in_schema=False)
+@app.get("/app", include_in_schema=False)
 @app.get("/app/{path:path}", include_in_schema=False)
 def workbench(path: str = ""):
     entry = static_dir / "index.html"
