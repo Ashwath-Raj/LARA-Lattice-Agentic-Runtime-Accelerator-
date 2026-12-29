@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.app.api.routes import (
+    memory,
     auth,
     tasks,
     graph,
@@ -157,6 +158,7 @@ async def invalid_request(request: Request, exc: RequestValidationError):
 
 
 for module in (
+    memory,
     health,
     auth,
     tasks,

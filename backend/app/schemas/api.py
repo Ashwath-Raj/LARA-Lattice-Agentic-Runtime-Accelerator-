@@ -73,6 +73,7 @@ class TaskAccepted(BaseModel):
 
 
 class TaskResponse(BaseModel):
+    memory_id: str | None = None
     purpose: Purpose
     tenant_id: str
     project: str
