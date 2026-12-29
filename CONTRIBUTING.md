@@ -45,6 +45,20 @@ Review generated changes when editing public schemas. Commit them alongside the 
 - **Dependency changes** should include their lock updates. Adjust the relevant `requirements*.in` file and run [the lock script](scripts/lock_dependencies.sh) with uv. Keep the [frontend notices](frontend/public/THIRD-PARTY-NOTICES.txt) current when changing shipped dependencies.
 - **Pull requests** should target `main`, explain any migration or configuration steps and distinguish checks performed from work still outstanding. Use focused commits so reviewers can follow the change.
 
+## Choose when to merge
+
+Use **Create draft pull request** while you want feedback or time to finish. For writers working on a branch in this repository, opening or reopening a ready PR against `main` or choosing **Ready for review** requests automatic merging. To pause it, choose **Disable auto-merge** on the PR. Maintainers can enable auto-merge for a reviewed fork or bot PR individually.
+
+GitHub waits for all eight required checks and an up-to-date branch. If `main` moves, bring it into your PR branch, resolve conflicts and push the update. For example, from a clean checkout of your PR branch with `origin` pointing to LARA, run the following.
+
+```sh
+git fetch origin
+git merge origin/main
+git push
+```
+
+GitHub creates a merge commit and preserves the original commit IDs. See [merging into main](docs/CI_CD.md#merging-into-main) for eligibility and branch protection details.
+
 ## Build and release
 
 The [CI workflow](.github/workflows/portable-build.yml) tests the proposed merge and reports **LARA quality gate**. Windows, macOS and Linux install one ZIP. Linux also exercises Chrome, keyboard navigation, accessibility, PostgreSQL and the exported Docker image. See [local reproduction](docs/CI_CD.md#reproduce-the-checks).

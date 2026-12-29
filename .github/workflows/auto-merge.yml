@@ -1,7 +1,7 @@
 name: Enable native auto-merge
 
 "on":
-  pull_request_target:
+  pull_request:
     branches: [main]
     types: [opened, reopened, ready_for_review]
 
@@ -21,7 +21,7 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      # Run only this base-branch policy. Never check out the PR or consume its artifacts.
+      # This job uses GitHub metadata only. Never check out the PR or consume its artifacts.
       - name: Check current author access and request a protected merge
         env:
           GH_TOKEN: ${{ github.token }}

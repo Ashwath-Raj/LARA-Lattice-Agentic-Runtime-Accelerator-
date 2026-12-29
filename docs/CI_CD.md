@@ -43,7 +43,7 @@ flowchart LR
 
 GitHub requires an up-to-date pull request, including for administrators. The [branch rule](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/settings/branches) requires all eight GitHub Actions checks. They cover runtime, adapters, workbench, container, each of the three installers and **LARA quality gate**. The gate fails when a dependency fails or is skipped. Keep the required check names in sync when renaming jobs or changing runner labels.
 
-[Auto-merge](../.github/workflows/auto-merge.yml) requests a merge commit when a writer opens, reopens or marks a same-repository PR ready for review against `main`. The policy runs from the base branch and reads PR metadata without checking out contributor code. Drafts, forks and bot-authored submissions stay out of automatic enrollment. A maintainer can opt in a reviewed contribution using GitHub’s **Enable auto-merge** button.
+[Auto-merge](../.github/workflows/auto-merge.yml) requests a merge commit when a writer opens, reopens or marks a same-repository PR ready for review against `main`. The enrollment job uses the standard pull request event and reads GitHub metadata without checking out contributor code or downloading PR artifacts. Drafts, forks and bot-authored submissions stay out of automatic enrollment. A maintainer can opt in a reviewed contribution using GitHub’s **Enable auto-merge** button.
 
 GitHub waits for branch protection before merging. Squash and rebase merging are disabled so the original commits keep their identities. A failed check, conflict or outdated head can hold the merge. Fix the issue on the PR branch and let CI run again. Disable auto-merge on the PR to hold it for review. Ordinary pushes do not re-enable a manually disabled request.
 
