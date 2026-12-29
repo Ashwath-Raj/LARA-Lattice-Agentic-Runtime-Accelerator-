@@ -77,7 +77,7 @@ def publication(state: dict, latest: str) -> str:
     return revision
 
 
-def version_tree(root: Path, current: dict, head: str, pr: dict) -> dict:
+def version_tree(root: Path, current: dict, head: str, pr: dict) -> tuple[dict, dict]:
     old = current["version"]
     source = pr["merge_commit_sha"]
     commits = git("log", "--no-merges", "--format=%B%x00", f"{source}^1..{source}^2")
@@ -94,7 +94,7 @@ def version_tree(root: Path, current: dict, head: str, pr: dict) -> dict:
     prior = [] if "previous" in current else changes(f"v{old}", current["source"])
     url = os.environ["GITHUB_SERVER_URL"] + "/" + os.environ["GITHUB_REPOSITORY"]
     files = changed_files(root, state, notes(new, old, [pr, *prior], url))
-    return {
+    return state, {
         "base_tree": git("rev-parse", head + "^{tree}"),
         "tree": [
             {"path": name, "mode": "100644", "type": "blob", "content": text}
@@ -125,8 +125,7 @@ def plan(root: Path, head: str, verify_only: bool) -> dict:
     pending = changes(source, head)
     if pending:
         # One cursor advance per ordinary merge. A newer main build picks up stale attempts.
-        tree = version_tree(root, state, head, pending[0])
-        updated = json.loads(next(f["content"] for f in tree["tree"] if f["path"] == STATE))
+        updated, tree = version_tree(root, state, head, pending[0])
         (Path(os.environ["RUNNER_TEMP"]) / "release-tree.json").write_text(json.dumps(tree))
         outputs["next"] = updated["version"]
         outputs["pull"] = str(updated["pull"])

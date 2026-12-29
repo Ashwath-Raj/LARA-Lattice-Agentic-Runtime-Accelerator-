@@ -124,7 +124,7 @@ jobs:
   publish:
     name: Publish the checked files and mark the stable release Latest
     needs: [plan, verify]
-    if: github.event_name == 'workflow_run' || !inputs.verify_only
+    if: needs.plan.outputs.revision && (github.event_name == 'workflow_run' || !inputs.verify_only)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

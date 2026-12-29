@@ -7,6 +7,7 @@ workflow="$repo/actions/workflows/portable-build.yml"
 branch="release/lara-v$NEXT-${GITHUB_SHA:0:12}"
 root="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
 [[ "$NEXT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$PULL" =~ ^[1-9][0-9]*$ ]]
+DIGEST="${DIGEST#sha256:}"
 [[ "$DIGEST" =~ ^[a-f0-9]{64}$ && "$GITHUB_REF" == refs/heads/main ]]
 echo "$DIGEST  release-tree.json" | sha256sum -c -
 

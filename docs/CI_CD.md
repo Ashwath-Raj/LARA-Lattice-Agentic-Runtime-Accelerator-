@@ -117,7 +117,7 @@ The [image overlay](../compose.image.yaml) uses the loaded image and the same lo
 
 ## Promote a checked build
 
-Every ordinary PR merged into `main` starts an automatic stable release. No personal token or cloud service is required. The [release workflow](../.github/workflows/prepare-release.yml) runs after a successful **Portable CI and delivery** run on protected `main`, including builds dispatched after automatic merges.
+Every ordinary PR merged into `main` starts an automatic stable release. It uses the repository’s built-in GitHub token. The [release workflow](../.github/workflows/prepare-release.yml) runs after a successful **Portable CI and delivery** run on protected `main`, including builds dispatched after automatic merges.
 
 ### Choose the version
 
