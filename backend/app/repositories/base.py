@@ -33,6 +33,9 @@ class BaseRepository(ABC):
     @abstractmethod
     def list(self, collection: str, filters: Document | None = None) -> list[Document]: ...
 
+    def tasks_in(self, states: set[str]) -> list[Document]:
+        return [task for task in self.list("tasks") if task.get("status") in states]
+
     @abstractmethod
     def _commit(self, changes: Changes, expected: Checks) -> None: ...
 
@@ -107,6 +110,14 @@ class FirestoreRepository(BaseRepository):
         query = self.db.collection(collection)
         for key, value in (filters or {}).items():
             query = query.where(filter=FieldFilter(key, "==", value))
+        return [doc.to_dict() for doc in query.stream()]
+
+    def tasks_in(self, states):
+        from google.cloud.firestore_v1.base_query import FieldFilter
+
+        query = self.db.collection("tasks").where(
+            filter=FieldFilter("status", "in", sorted(states))
+        )
         return [doc.to_dict() for doc in query.stream()]
 
     def _commit(self, changes, expected):

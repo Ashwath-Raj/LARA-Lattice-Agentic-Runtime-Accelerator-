@@ -87,6 +87,21 @@ class SQLRepository(BaseRepository):
             docs = (json.loads(row[0]) for row in db.execute(self._sql(statement), args))
             return [doc for doc in docs if all(doc.get(k) == v for k, v in filters.items())]
 
+    def tasks_in(self, states):
+        if not states:
+            return []
+        # Filter in the database so periodic recovery does not send closed cases,
+        # including their reports and evidence, back to each application worker.
+        status = (
+            "(payload::json ->> 'status')" if self.pool else "json_extract(payload, '$.status')"
+        )
+        slots = ", ".join("?" for _ in states)
+        sql = (
+            f"SELECT payload FROM lara_documents WHERE collection='tasks' AND {status} IN ({slots})"
+        )
+        with self._connection() as db:
+            return [json.loads(row[0]) for row in db.execute(self._sql(sql), sorted(states))]
+
     def _commit(self, changes, expected):
         try:
             with self._connection(write=True) as db:
