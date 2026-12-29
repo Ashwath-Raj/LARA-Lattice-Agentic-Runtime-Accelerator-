@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, FileSearch, FileUp, HardHat, NotebookPen, Paperclip, ShieldCheck, Sparkles, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, FileSearch, FileUp, HardHat, Paperclip, ShieldCheck, Sparkles, X } from 'lucide-react'
 import type { Accepted, Attachment, Catalogue, Purpose, SourceRecord, Task } from '../api/domain'
 import { post, requestKey, useAction, useQuery } from '../api/runtime'
 import { useWorkspace } from '../components/layout/AppShell'

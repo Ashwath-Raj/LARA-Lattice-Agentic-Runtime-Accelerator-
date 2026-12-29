@@ -1,4 +1,4 @@
-import { useState } from 'react'
+
 import { ArrowUpRight, BookMarked, Check, CheckCircle2, ChevronDown, CircleAlert, FileText, Paperclip, ShieldCheck } from 'lucide-react'
 import type { Attachment, Evidence, Observation, Result, Verification, WorkPackage } from '../api/domain'
 import { getApiBaseUrl } from '../api/transport'

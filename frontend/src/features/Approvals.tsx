@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CheckCircle2, CircleCheckBig, ClipboardCheck, FileClock, Fingerprint, LockKeyhole, RefreshCw, ShieldCheck, XCircle } from 'lucide-react'
+import { CheckCircle2, CircleCheckBig, ClipboardCheck, FileClock, Fingerprint, RefreshCw, XCircle } from 'lucide-react'
 import type { Approval } from '../api/domain'
 import { post, useAction, useQuery } from '../api/runtime'
 import { useWorkspace } from '../components/layout/AppShell'

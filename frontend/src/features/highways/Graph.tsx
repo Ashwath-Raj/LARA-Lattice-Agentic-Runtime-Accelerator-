@@ -1,8 +1,8 @@
 import { useId, useRef, useState, type CSSProperties } from 'react'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpenCheck, Brain, Calculator, Database, FileSearch, Focus, List, Maximize, Minus, Network, Plus, Shapes, UserRoundCog, Waypoints, Wrench, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpenCheck, Brain, Calculator, Database, FileSearch, Focus, List, Minus, Network, Plus, Shapes, UserRoundCog, Waypoints, Wrench, type LucideIcon } from 'lucide-react'
 import type { Highway, HighwayEdge, HighwayNode } from '../../api/domain'
 import { label } from '../../components/navigation'
-import { Badge, Button, Clipboard, Empty, Meta, Panel, Segments, pct } from '../../components/ui'
+import { Badge, Clipboard, Empty, Meta, Panel, Segments, pct } from '../../components/ui'
 import './graph.css'
 
 const icons:Record<string,LucideIcon>={

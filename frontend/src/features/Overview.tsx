@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Activity, ArrowDownRight, ArrowRight, BookOpenCheck, ChartNoAxesCombined, CheckCheck, ChevronRight, CircleCheckBig, ClipboardList, Clock3, FileSearch, FileText, Fingerprint, FolderOpen, HardHat, LockKeyhole, Network, Plus, Search, Waypoints, type LucideIcon } from 'lucide-react'
+import { Activity, ArrowRight, BookOpenCheck, ChartNoAxesCombined, CheckCheck, ChevronRight, CircleCheckBig, ClipboardList, FileSearch, FolderOpen, HardHat, LockKeyhole, Plus, Search, type LucideIcon } from 'lucide-react'
 import type { Highway, Task } from '../api/domain'
 import { useQuery } from '../api/runtime'
 import { useAuth } from './auth/AuthContext'
 import { useWorkspace } from '../components/layout/AppShell'
-import { Badge, Empty, ErrorBox, Jump, Meta, PageTitle, Panel, QueryView, Status, when } from '../components/ui'
+import { Empty, Jump, Meta, PageTitle, Panel, QueryView, Status, when } from '../components/ui'
 import { Link, approvalLink, auditLink, canInvestigate, has, isRunning, label, routeLink, taskLink } from '../components/navigation'
 import './overview.css'
 
