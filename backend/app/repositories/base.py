@@ -148,6 +148,7 @@ def get_repository() -> BaseRepository:
         from backend.app.repositories.seed import seed_demo
         from backend.app.repositories.sql import SQLRepository
 
+        settings.require_drivers()
         match settings.LARA_REPOSITORY:
             case "memory":
                 repo = InMemoryRepository(seed=False)

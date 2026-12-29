@@ -213,6 +213,35 @@ class Settings(BaseSettings):
                 raise ValueError("Model API keys require HTTPS outside loopback")
         return self
 
+    def require_drivers(self) -> None:
+        """An explicit adapter must be usable before a workspace accepts work."""
+        from importlib.metadata import PackageNotFoundError, version
+
+        selected = {self.LARA_REPOSITORY, self.LARA_STORAGE, self.LARA_MODEL_PROVIDER}
+        optional = {
+            "postgres": ("portable", ["psycopg", "psycopg-pool"]),
+            "s3": ("portable", ["boto3"]),
+            "firestore": ("google", ["google-cloud-firestore"]),
+            "gcs": ("google", ["google-cloud-storage"]),
+            "vertex": ("google", ["google-genai"]),
+        }
+        profiles, missing = set(), []
+        for name in sorted(selected & optional.keys()):
+            profile, packages = optional[name]
+            profiles.add(profile)
+            for package in packages:
+                try:
+                    version(package)
+                except PackageNotFoundError:
+                    missing.append(package)
+        if missing:
+            profile = "all" if len(profiles) > 1 else profiles.pop()
+            raise RuntimeError(
+                f"Missing LARA drivers ({', '.join(missing)}). "
+                f"Run python3 run.py --adapters {profile} or rebuild the container "
+                f"with --build-arg LARA_ADAPTERS={profile}."
+            )
+
     def get_secret_key(self) -> str:
         return self.SECRET_KEY or local_session_key(
             self.LARA_DATA_DIR if self.LARA_REPOSITORY == "sqlite" else None

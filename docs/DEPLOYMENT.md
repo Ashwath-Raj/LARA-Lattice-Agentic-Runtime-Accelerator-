@@ -61,7 +61,7 @@ The default `json_schema` requests a structured result. Use `json_object` or `te
 | Google. Adds Firestore, GCS and Vertex | `python3 run.py --adapters google` | `docker build --build-arg LARA_ADAPTERS=google -t lara .` |
 | All drivers | `python3 run.py --adapters all` | `docker build --build-arg LARA_ADAPTERS=all -t lara .` |
 
-Driver installation only makes the adapters available. Configure the following settings at runtime. For Compose, `LARA_ADAPTERS` in the shell or root `.env` selects the build argument.
+Driver installation only makes the adapters available. Configure the following settings at runtime. For Compose, `LARA_ADAPTERS` in the shell or root `.env` selects the build argument. If a selected adapter package is missing, startup stops with the native install flag and container build argument for your combination. The driver check does not contact an external service. Credentials and network reachability still need validation on the target host.
 
 - **SQLite and local files** use `LARA_REPOSITORY=sqlite`, `LARA_STORAGE=local` and `LARA_DATA_DIR`. Use a durable local filesystem and a single application instance. The image runs as `10001:10001` and needs write access to `/var/lib/lara` and a bounded temporary directory at `/tmp`. Keep the data directory private.
 - **PostgreSQL** uses `LARA_REPOSITORY=postgres` and a private `DATABASE_URL` in PostgreSQL connection URI form. Grant the application a dedicated database or schema where it can create its records table and indexes. Configure transport encryption and backups for the destination.

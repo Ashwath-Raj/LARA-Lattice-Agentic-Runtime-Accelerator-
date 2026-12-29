@@ -99,6 +99,27 @@ def test_explicit_portable_drivers_override_legacy_cloud_flags():
     assert profile.LARA_MODEL_BASE_URL is None
 
 
+def test_driver_check_names_the_mixed_install_without_exposing_credentials(monkeypatch):
+    from importlib import metadata
+
+    def missing(package):
+        raise metadata.PackageNotFoundError(package)
+
+    profile = Settings(
+        _env_file=None,
+        LARA_MODEL_PROVIDER="vertex",
+        LARA_MODEL="example",
+        GOOGLE_CLOUD_PROJECT="example",
+        LARA_REPOSITORY="postgres",
+        DATABASE_URL="postgresql://private.example/database",
+    )
+    monkeypatch.setattr(metadata, "version", missing)
+    with pytest.raises(RuntimeError) as error:
+        profile.require_drivers()
+    assert "--adapters all" in str(error.value)
+    assert "private.example" not in str(error.value)
+
+
 def test_compatible_server_accepts_custom_prefix_without_a_key():
     profile = Settings(
         _env_file=None,
