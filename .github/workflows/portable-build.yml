@@ -29,6 +29,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Validate workflow and container check scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 "$archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" .github/workflows/*.yml
+          shellcheck .github/scripts/check-image.sh
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -48,6 +60,8 @@ jobs:
       - name: Check the OpenAPI and workspace schemas for drift
         run: |
           python -m scripts.export_contracts
+          version=$(jq -er '.info.version' contracts/openapi.json)
+          test -s "docs/releases/$version.md"
           git diff --exit-code -- contracts/
           test -z "$(git ls-files --others --exclude-standard -- contracts/)"
 
@@ -184,9 +198,9 @@ jobs:
             echo "### Portable delivery"
             echo "Revision \`$GITHUB_SHA\` · Run \`$GITHUB_RUN_ID\`"
             echo
-            echo 'Download the three files from this run. Verify with `sha256sum -c LARA-SHA256SUMS.txt`.'
+            echo "Download the three files from this run. Verify with \`sha256sum -c LARA-SHA256SUMS.txt\`."
             echo
-            echo '```text'
+            echo "\`\`\`text"
             cat LARA-SHA256SUMS.txt
-            echo '```'
+            echo "\`\`\`"
           } >> "$GITHUB_STEP_SUMMARY"
