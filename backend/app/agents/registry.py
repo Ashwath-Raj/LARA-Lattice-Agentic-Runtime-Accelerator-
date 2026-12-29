@@ -1,173 +1,107 @@
-from typing import Dict, Any, List, Optional
-from pathlib import Path
-from backend.app.core.errors import NotFoundError
+"""Tenant-scoped, versioned specialist instructions. Permissions live outside versions."""
 
-ROOT = Path(__file__).resolve().parents[3]
+from backend.app.core.config import ROOT
+from backend.app.core.errors import ConflictError, NotFoundError
+from backend.app.repositories.base import get_repository, tenant_key
+from backend.app.services.retrieval import fingerprint
+
+BASELINE = "1.0.0"
+CATALOGUE = {
+    "agent:research": {
+        "name": "Research",
+        "role": "researcher",
+        "description": "Selects cited observations, asset records and applicable procedures from the permitted route.",
+        "capabilities": ["Evidence selection", "Revision review"],
+        "skills": ["Source attribution", "Procedure status", "Evidence gaps"],
+    },
+    "agent:analysis": {
+        "name": "Analysis",
+        "role": "analyst",
+        "description": "Compares measured values with the asset record and drafts a recommendation with uncertainty.",
+        "capabilities": ["Evidence synthesis", "Draft preparation"],
+        "skills": ["Threshold comparison", "Hypothesis analysis", "Uncertainty"],
+    },
+    "agent:verification": {
+        "name": "Verification",
+        "role": "verifier",
+        "description": "Independently checks citations, procedure revisions and claims before a work package can advance.",
+        "capabilities": ["Claim review", "Scope checks"],
+        "skills": ["Citation coverage", "Revision integrity", "Contradiction review"],
+    },
+}
+
+
+def pointer_key(tenant_id, agent_id):
+    return ("active_versions", tenant_key(tenant_id, agent_id))
+
+
+def version_key(tenant_id, agent_id, version):
+    return ("agent_versions", tenant_key(tenant_id, f"{agent_id}@{version}"))
+
+
+def version_record(tenant_id, agent_id, version, prompt, controls, **metadata):
+    return {
+        "tenant_id": tenant_id,
+        "agent_id": agent_id,
+        "version_id": version,
+        "content": prompt,
+        "controls": controls,
+        "content_hash": fingerprint({"prompt": prompt, "controls": controls}),
+        **metadata,
+    }
+
 
 class AgentRegistry:
     def __init__(self, repo=None):
-        from backend.app.repositories.base import get_repository
         self.repo = repo or get_repository()
-        self._initialize_agents()
 
-    def _initialize_agents(self):
-        prompts_dir = ROOT / "prompts"
+    def version(self, tenant_id, agent_id, version_id=None):
+        if agent_id not in CATALOGUE:
+            raise NotFoundError("Unknown specialist")
+        if not version_id:
+            pointer = self.repo.get(*pointer_key(tenant_id, agent_id))
+            version_id = pointer["version_id"] if pointer else BASELINE
+        if version_id == BASELINE:
+            content = (ROOT / "prompts" / f"{agent_id.split(':')[1]}_agent_v1.md").read_text(
+                encoding="utf-8"
+            )
+            return version_record(tenant_id, agent_id, BASELINE, content, {}, parent_version=None)
+        record = self.repo.get(*version_key(tenant_id, agent_id, version_id))
+        if not record or record["tenant_id"] != tenant_id or record["agent_id"] != agent_id:
+            raise NotFoundError("Agent version unavailable")
+        if record["content_hash"] != fingerprint(
+            {"prompt": record["content"], "controls": record["controls"]}
+        ):
+            raise ConflictError("The active instructions failed the version integrity check")
+        return record
 
-        self._agents = {
-            "agent:research": {
-                "agent_id": "agent:research",
-                "name": "Research Specialist Agent",
-                "role": "researcher",
-                "description": "Discovers and extracts evidence from permitted operational incident logs, asset registries, and active SOPs.",
-                "current_version": "v1.0.0",
-                "status": "ACTIVE",
-                "capabilities": ["source.read.internal", "source.read.confidential"],
-                "versions": [
-                    {
-                        "version_id": "v1.0.0",
-                        "status": "ACTIVE",
-                        "created_at": "2026-11-20T00:00:00Z",
-                        "prompt_file": "prompts/research_agent_v1.md",
-                        "description": "Baseline research agent with SOP check guidelines"
-                    }
-                ],
-                "skills": [
-                    {
-                        "skill_id": "skill:document-search",
-                        "name": "Document Search",
-                        "description": "Search and retrieve permitted documents based on task context.",
-                        "risk_level": "LOW"
-                    },
-                    {
-                        "skill_id": "skill:evidence-citation",
-                        "name": "Evidence Citation",
-                        "description": "Extract high-confidence evidence snippets with canonical source attribution.",
-                        "risk_level": "LOW"
-                    },
-                    {
-                        "skill_id": "skill:sop-verification",
-                        "name": "SOP Verification",
-                        "description": "Verify current revision and status of Standard Operating Procedures.",
-                        "risk_level": "MEDIUM"
-                    }
-                ]
-            },
-            "agent:analysis": {
-                "agent_id": "agent:analysis",
-                "name": "Analysis Specialist Agent",
-                "role": "analyst",
-                "description": "Synthesizes validated evidence, generates competing hypotheses, determines probable root causes, and recommends corrective action.",
-                "current_version": "v1.0.0",
-                "status": "ACTIVE",
-                "capabilities": ["data.synthesize", "hypothesis.evaluate"],
-                "versions": [
-                    {
-                        "version_id": "v1.0.0",
-                        "status": "ACTIVE",
-                        "created_at": "2026-11-20T00:00:00Z",
-                        "prompt_file": "prompts/analysis_agent_v1.md",
-                        "description": "Baseline root cause analysis agent"
-                    }
-                ],
-                "skills": [
-                    {
-                        "skill_id": "skill:root-cause-analysis",
-                        "name": "Root Cause Analysis",
-                        "description": "Systematic root cause analysis using fishbone and five-whys patterns.",
-                        "risk_level": "MEDIUM"
-                    },
-                    {
-                        "skill_id": "skill:hypothesis-generation",
-                        "name": "Hypothesis Generation",
-                        "description": "Generate and rank multiple diagnostic hypotheses against evidence.",
-                        "risk_level": "MEDIUM"
-                    }
-                ]
-            },
-            "agent:verification": {
-                "agent_id": "agent:verification",
-                "name": "Verification Specialist Agent",
-                "role": "verifier",
-                "description": "Constitutional oversight agent that verifies evidence grounding, checks SOP effective dates, and flags unsupported claims.",
-                "current_version": "v1.0.0",
-                "status": "ACTIVE",
-                "capabilities": ["claims.verify", "constitutional.enforce"],
-                "versions": [
-                    {
-                        "version_id": "v1.0.0",
-                        "status": "ACTIVE",
-                        "created_at": "2026-11-20T00:00:00Z",
-                        "prompt_file": "prompts/verification_agent_v1.md",
-                        "description": "Constitutional verification agent"
-                    }
-                ],
-                "skills": [
-                    {
-                        "skill_id": "skill:claim-validation",
-                        "name": "Claim Validation",
-                        "description": "Cross-check all analysis claims against authorized source evidence.",
-                        "risk_level": "LOW"
-                    },
-                    {
-                        "skill_id": "skill:revision-audit",
-                        "name": "Revision Audit",
-                        "description": "Confirm cited SOP is current, effective, and not obsolete.",
-                        "risk_level": "MEDIUM"
-                    }
-                ]
-            },
-            "agent:diagnostician": {
-                "agent_id": "agent:diagnostician",
-                "name": "Evolution Diagnostician",
-                "role": "diagnostician",
-                "description": "Analyzes execution failure traces, diagnoses root causes in agent instructions, and drafts targeted candidate improvements.",
-                "current_version": "v1.0.0",
-                "status": "ACTIVE",
-                "capabilities": ["trace.diagnose", "prompt.mutate"],
-                "versions": [
-                    {
-                        "version_id": "v1.0.0",
-                        "status": "ACTIVE",
-                        "created_at": "2026-11-20T00:00:00Z",
-                        "prompt_file": "prompts/evolution_diagnostician.md",
-                        "description": "Trace diagnosis and prompt mutation generator"
-                    }
-                ],
-                "skills": [
-                    {
-                        "skill_id": "skill:trace-failure-analysis",
-                        "name": "Trace Failure Analysis",
-                        "description": "Analyze agent execution failures and identify gaps in instructions.",
-                        "risk_level": "HIGH"
-                    }
-                ]
-            }
+    def get_agent(self, agent_id, tenant_id="demo-enterprise"):
+        version = self.version(tenant_id, agent_id)
+        node = self.repo.get("graph_nodes", tenant_key(tenant_id, agent_id))
+        enabled = bool(node and node["status"] == "ACTIVE" and node.get("enabled", True))
+        return {
+            **CATALOGUE[agent_id],
+            "agent_id": agent_id,
+            "current_version": version["version_id"],
+            "parent_version": version.get("parent_version"),
+            "content_hash": version["content_hash"],
+            "status": "ACTIVE" if enabled else "DISABLED",
         }
 
-    def list_agents(self) -> List[Dict[str, Any]]:
+    def list_agents(self, tenant_id="demo-enterprise"):
+        return [self.get_agent(agent_id, tenant_id) for agent_id in CATALOGUE]
+
+    def get_agent_versions(self, agent_id, tenant_id="demo-enterprise"):
+        active = self.version(tenant_id, agent_id)
+        versions = self.repo.list("agent_versions", {"tenant_id": tenant_id, "agent_id": agent_id})
+        versions.append(self.version(tenant_id, agent_id, BASELINE))
         return [
             {
-                "agent_id": a["agent_id"],
-                "name": a["name"],
-                "role": a["role"],
-                "description": a["description"],
-                "current_version": a["current_version"],
-                "status": a["status"],
-                "capabilities": a["capabilities"]
+                **{k: v for k, v in row.items() if k not in {"content", "controls"}},
+                "status": "ACTIVE" if row["version_id"] == active["version_id"] else "ARCHIVED",
             }
-            for a in self._agents.values()
+            for row in sorted(versions, key=lambda x: x.get("created_at", ""), reverse=True)
         ]
 
-    def get_agent(self, agent_id: str) -> Dict[str, Any]:
-        agent = self._agents.get(agent_id)
-        if not agent:
-            raise NotFoundError(f"Agent '{agent_id}' not found")
-        return agent
-
-    def get_agent_versions(self, agent_id: str) -> List[Dict[str, Any]]:
-        agent = self.get_agent(agent_id)
-        return agent.get("versions", [])
-
-    def get_agent_skills(self, agent_id: str) -> List[Dict[str, Any]]:
-        agent = self.get_agent(agent_id)
-        return agent.get("skills", [])
+    def get_agent_skills(self, agent_id, tenant_id="demo-enterprise"):
+        return self.get_agent(agent_id, tenant_id)["skills"]
