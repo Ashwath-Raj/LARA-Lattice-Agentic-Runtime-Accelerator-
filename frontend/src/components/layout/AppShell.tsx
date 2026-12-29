@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   Activity,
   ArrowRight,
@@ -265,7 +273,8 @@ export function AppShell({
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
   }, [])
-  useEffect(() => {
+  // Finish route focus and dismiss the old page's dialog before the new controls are interactive.
+  useLayoutEffect(() => {
     document.title = title + ' · LARA'
     close()
     main.current?.focus({ preventScroll: true })
