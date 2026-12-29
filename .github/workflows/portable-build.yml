@@ -74,6 +74,8 @@ jobs:
 
   workbench:
     name: Workbench and portable ZIP
+    outputs:
+      digest: ${{ steps.zip.outputs.artifact-digest }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -101,17 +103,21 @@ jobs:
         run: |
           python -m scripts.package_release "$RUNNER_TEMP/LARA-portable.zip"
           python -m scripts.verify_release "$RUNNER_TEMP/LARA-portable.zip" --revision "$GITHUB_SHA"
-      - name: Keep the review build for seven days
+      - name: Store the verified portable ZIP
+        id: zip
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: ${{ runner.temp }}/LARA-portable.zip
           archive: false
+          overwrite: true
           if-no-files-found: error
-          retention-days: 7
+          retention-days: ${{ github.event_name == 'pull_request' && 7 || 14 }}
 
   container:
     name: Compose profiles and container image
+    outputs:
+      digest: ${{ steps.image.outputs.artifact-digest }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -124,3 +130,63 @@ jobs:
           docker compose -f compose.yaml -f compose.local-ai.yaml config --quiet
       - name: Load the exported image, check the running workbench and verify persistence
         run: bash .github/scripts/check-image.sh
+      - name: Store the checked Linux image for delivery
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        id: image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/LARA-linux-amd64.tar.gz
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 14
+
+  deliver:
+    name: Attest main builds and deliver checksums
+    needs: [runtime, adapters, workbench, container]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      # Do not check out application code in this job. Upload digests identify the exact
+      # unwrapped bytes from the two preceding jobs, including on a partial rerun.
+      - name: Bind the upload digests to the two release filenames
+        shell: bash
+        env:
+          ZIP_DIGEST: ${{ needs.workbench.outputs.digest }}
+          IMAGE_DIGEST: ${{ needs.container.outputs.digest }}
+        run: |
+          set -euo pipefail
+          zip="${ZIP_DIGEST#sha256:}"
+          image="${IMAGE_DIGEST#sha256:}"
+          [[ "$zip" =~ ^[a-f0-9]{64}$ && "$image" =~ ^[a-f0-9]{64}$ ]]
+          printf '%s  LARA-portable.zip\n%s  LARA-linux-amd64.tar.gz\n' \
+            "$zip" "$image" > LARA-SHA256SUMS.txt
+      - name: Attest the ZIP and container archive
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: LARA-SHA256SUMS.txt
+          create-storage-record: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: LARA-SHA256SUMS.txt
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 14
+      - name: Record the promotion source
+        run: |
+          {
+            echo "### Portable delivery"
+            echo "Revision \`$GITHUB_SHA\` · Run \`$GITHUB_RUN_ID\`"
+            echo
+            echo 'Download the three files from this run. Verify with `sha256sum -c LARA-SHA256SUMS.txt`.'
+            echo
+            echo '```text'
+            cat LARA-SHA256SUMS.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
