@@ -1,0 +1,57 @@
+name: Bug report
+description: Report a reproducible problem with the workbench, runtime or deployment.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use the synthetic workspace or invented records. Omit keys, cookies, private endpoints, logs with identifying data and real case exports.
+        [Report security issues privately](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/security/advisories/new).
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Use the REVISION file from a packaged copy or the output of `git rev-parse --short HEAD`.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Launch, packaging or deployment
+        - Workbench and accessibility
+        - Investigations, evidence or exports
+        - Information Highways
+        - Specialist agents or models
+        - Approvals, governance or audit
+        - Evolution Lab
+        - Workspace import, accounts or storage
+        - Documentation or other
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Setup
+      description: Include the operating system, launch command without secrets, browser if relevant, model profile and record store.
+      placeholder: Ubuntu, Python 3.12, python3 run.py --rules, Firefox, SQLite
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Choose Operator in the demo.
+        2. Open inspection INS-204 on P-204.
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and observed behaviour
+      description: Describe the difference. Include a redacted error or a synthetic screenshot if useful.
+    validations:
+      required: true

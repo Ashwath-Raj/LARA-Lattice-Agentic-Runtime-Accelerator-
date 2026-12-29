@@ -1,0 +1,136 @@
+.jump.back {
+  margin-bottom: 9px;
+}
+.purpose-select {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.purpose-select label {
+  display: grid;
+  gap: 7px;
+  border-radius: 16px;
+  padding: 17px;
+  border: 1px solid #cfd7c8;
+  cursor: pointer;
+  align-content: start;
+  position: relative;
+}
+.purpose-select label:has(:checked) {
+  border-color: var(--blue);
+  box-shadow: inset 0 0 0 1px var(--blue);
+  background: #f5f4ff;
+}
+.purpose-select label:has(:focus-visible),
+.upload-box:has(:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+.purpose-select label:has(:checked)::after {
+  content: '';
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  width: 10px;
+  height: 10px;
+  background: var(--blue);
+  border-radius: 50%;
+  outline: 1.5px solid var(--blue);
+  outline-offset: 3px;
+}
+.purpose-select svg {
+  margin-bottom: 4px;
+  color: var(--blue-dark);
+}
+.purpose-select small,
+.upload-box small {
+  color: var(--muted);
+  line-height: 1.4;
+}
+.upload-box {
+  display: grid;
+  padding: 22px 14px;
+  gap: 5px;
+  justify-items: center;
+  background: #f8faf6;
+  border: 1px dashed #aebaab;
+  border-radius: 14px;
+  cursor: pointer;
+  text-align: center;
+  font-size: 14px;
+  position: relative;
+}
+.upload-box:hover {
+  background: var(--blue-pale);
+  border-color: var(--blue);
+}
+.upload-box svg {
+  color: var(--blue-dark);
+  margin-bottom: 4px;
+}
+.file-item {
+  display: flex;
+  width: 100%;
+  gap: 9px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.file-item span {
+  flex: 1;
+  min-width: 0;
+}
+.scope-tip {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 18px;
+  display: flex;
+  gap: 9px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.scope-tip svg {
+  color: #9a1f8a;
+  margin-top: 1px;
+}
+.intake legend.field {
+  display: block;
+}
+@media (max-width: 580px) {
+  .purpose-select {
+    grid-template-columns: 1fr;
+  }
+  .purpose-select label {
+    grid-template-columns: 24px 1fr;
+    gap: 3px 10px;
+    padding: 14px 32px 14px 13px;
+  }
+  .purpose-select small {
+    grid-column: 2;
+  }
+}
+.record-options {
+  display: grid;
+  max-height: 46dvh;
+  overflow-y: auto;
+}
+.record-options button {
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.record-options button:is(:hover, :focus-visible) {
+  background: var(--blue-pale);
+  outline-offset: -3px;
+}
+.record-options button > span {
+  display: grid;
+  gap: 4px;
+}

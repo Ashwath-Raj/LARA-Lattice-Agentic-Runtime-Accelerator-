@@ -1,0 +1,31 @@
+boto3==1.45.9
+    # via -r requirements-portable.in
+botocore==1.45.9
+    # via
+    #   boto3
+    #   s3transfer
+jmespath==1.1.0
+    # via
+    #   boto3
+    #   botocore
+psycopg==3.3.11
+    # via -r requirements-portable.in
+psycopg-binary==3.3.11 ; implementation_name != 'pypy'
+    # via psycopg
+psycopg-pool==3.3.4
+    # via psycopg
+python-dateutil==4.0.0
+    # via botocore
+s3transfer==0.19.5
+    # via boto3
+typing-extensions==4.16.0
+    # via
+    #   -c requirements.txt
+    #   psycopg
+    #   psycopg-pool
+tzdata==2026.6
+    # via
+    #   psycopg
+    #   python-dateutil
+urllib3==2.8.1
+    # via botocore

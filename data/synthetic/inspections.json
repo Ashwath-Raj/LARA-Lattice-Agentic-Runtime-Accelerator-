@@ -1,0 +1,18 @@
+{
+  "tenant_id": "demo-enterprise",
+  "synthetic": true,
+  "records": [
+    {
+      "inspection_id": "INS-204",
+      "asset_id": "P-204",
+      "site": "Northstar Process Works",
+      "reported_at": "2026-11-19T08:38:00Z",
+      "summary": "The inspection recorded elevated vibration and bearing temperature. The cause remains unconfirmed.",
+      "classification": "INTERNAL",
+      "observations": [
+        {"metric": "vibration_rms", "value": 7.2, "unit": "mm/s", "observed_at": "2026-11-19T08:20:00Z"},
+        {"metric": "bearing_temperature", "value": 81.0, "unit": "degC", "observed_at": "2026-11-19T08:22:00Z"}
+      ]
+    }
+  ]
+}

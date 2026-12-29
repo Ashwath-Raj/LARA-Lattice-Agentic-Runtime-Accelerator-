@@ -1,63 +1,96 @@
-# LARA — Google Cloud Build Pack
+<p align="center">
+  <img src="frontend/public/lara.svg" width="72" height="72" alt="">
+</p>
 
-**LARA — Lattice Agentic Runtime Accelerator**  
-**Build target:** 12-hour, two-person, cloud-hosted prototype  
-**Architecture rule:** Every runtime component, model invocation, persistent store, build artifact and deployed user interface must be hosted on Google Cloud. No external managed runtime/database/model provider is permitted in this prototype.
+<h1 align="center">LARA</h1>
+<p align="center"><strong>Lattice Agentic Runtime Accelerator</strong></p>
+<p align="center">
+  <a href="https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/actions/workflows/portable-build.yml"><img src="https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/actions/workflows/portable-build.yml/badge.svg?branch=main" alt="CI and delivery on main"></a>
+</p>
 
-## Read this first
+<p align="center">
+  <a href="#start-locally">Quickstart</a> ·
+  <a href="docs/screens/README.md">Workbench tour</a> ·
+  <a href="docs/RUNTIME.md">Architecture</a> ·
+  <a href="docs/DEPLOYMENT.md">Deployment</a> ·
+  <a href="contracts/openapi.yaml">API</a> ·
+  <a href="docs/CI_CD.md">Builds and releases</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
-1. `docs/00_EXECUTIVE_SUMMARY.md`
-2. `docs/01_LOCKED_SCOPE_AND_NON_NEGOTIABLES.md`
-3. `docs/02_GCP_TARGET_ARCHITECTURE.md`
-4. `docs/03_BACKEND_WORKFLOW_SPEC.md`
-5. `docs/04_INFORMATION_HIGHWAYS_SPEC.md`
-6. `docs/05_EVOLUTION_ENGINE_SPEC.md`
-7. `docs/06_IDENTITY_RBAC_ABAC_SPEC.md`
-8. `docs/07_SYNTHETIC_DATA_AND_SOP_SPEC.md`
-9. `docs/08_UX_FLOW_AND_SCREEN_SPEC.md`
-10. `docs/09_API_CONTRACT.md`
-11. `docs/10_TWO_PERSON_12_HOUR_PLAN.md`
-12. `docs/11_GCP_DEPLOYMENT_RUNBOOK.md`
-13. `docs/12_ACCEPTANCE_CHECKLIST.md`
-14. `docs/13_ANTIGRAVITY_EXECUTION_RULES.md`
+LARA helps operations teams investigate incidents and review inspections. It traces each finding to records the requester can access, compares readings with the current procedure and sends eligible maintenance drafts to a separate supervisor.
 
-## Folder map
+Run the whole workbench locally with **Ollama, SQLite and private files**. No cloud account or API key is required. Maintenance requests are simulated. LARA cannot dispatch work or control equipment.
 
-- `docs/`: authoritative implementation and product documentation.
-- `contracts/`: OpenAPI contract and request/response examples.
-- `data/synthetic/`: deterministic synthetic enterprise records.
-- `data/sops/`: synthetic SOPs and workflow rules used in the demo.
-- `data/fixtures/`: route, identity and evolution evaluation fixtures.
-- `prompts/`: versioned base instructions for the three specialist agents and evolution engine.
-- `scripts/`: seed and deployment scripts.
-- `design/`: copied Bright Lattice assets and design-system reference.
-- `checklists/`: printable build, release and demo checklists.
+[![The LARA workbench showing a completed inspection, a pending incident review and the local Gemma runtime](docs/screens/workbench.png)](docs/screens/README.md)
 
-## Source of truth and conflict resolution
+## Start locally
 
-This pack supersedes earlier LARA buildathon documents wherever they conflict. In particular:
+For a prebuilt download, choose a successful [main build](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/actions/workflows/portable-build.yml?query=branch%3Amain). Follow the [verification and installation guide](docs/CI_CD.md#download-and-verify) for the portable ZIP or Linux AMD64 container. To build from source, use one of the following options.
 
-- Product name is **LARA — Lattice Agentic Runtime Accelerator**.
-- The product is a general-purpose enterprise agentic runtime, not a local-only runtime or an industrial chatbot.
-- **Google Cloud-only deployment is mandatory.**
-- Neo4j Aura is removed. It is not a Google Cloud-native service and is not allowed in this build.
-- The graph is stored as canonical node/edge documents in **Cloud Firestore**. The backend builds a bounded in-memory adjacency index per process and resolves routes. Firestore remains the source of truth.
-- Gemini is called through **Vertex AI** using the Google Gen AI SDK and the Cloud Run service identity / Application Default Credentials. No Gemini Developer API key is required for the runtime path.
-- Frontend and backend are built into one deployable application and served by **Cloud Run**. No external frontend hosting.
-- Do not add unapproved services, frameworks, providers or architecture changes.
+**With Docker Compose 2.24+**, run this command from the project root to explore the seeded cases using deterministic rules and zero model calls.
 
-## What “Google Cloud-only” means here
+```sh
+docker compose up --build
+```
 
-Allowed runtime services: Cloud Run, Vertex AI, Firestore Native mode, Cloud Storage, Secret Manager, Artifact Registry, Cloud Build, Cloud Logging, Cloud Monitoring and Cloud IAM. Google Cloud SDKs and official Google client libraries are used from the backend. The browser reaches only the Cloud Run HTTPS origin.
+**With local AI**, use the following command instead. It starts a private Ollama service and downloads the selected model on first use.
 
-The developers' laptops may be used as coding terminals. They are not runtime hosts, inference hosts, databases or required demo dependencies. No local model, localhost service, external database, third-party hosted model, Vercel, Netlify, Supabase, Neon, Railway, Render or Neo4j Aura.
+```sh
+docker compose -f compose.yaml -f compose.local-ai.yaml up --build
+```
 
-## Prototype honesty labels
+Open [127.0.0.1:8080](http://127.0.0.1:8080/) and select **Operator**. Demo sign-in is for synthetic data on loopback. A fresh workspace includes source records and identities. Your investigation history starts empty.
 
-Every feature must be labelled in code and UI as one of:
-- `IMPLEMENTED`: actual backend functionality and persistent state.
-- `SIMULATED`: deterministic mock connector/action clearly labelled as simulated.
-- `PLANNED`: roadmap only; not shown as functioning.
-- `UNSUPPORTED`: explicitly blocked.
+### Run directly with Python
 
-Never show seeded sample counts or simulated actions as real customer data or real enterprise integrations.
+Use Python 3.12+ or Python 3 with `uv` to provision 3.12. A source checkout also needs Node.js 24 and npm. The [packaged ZIP](docs/README.md#package-a-clean-release) includes the compiled browser app.
+
+```sh
+# With Ollama running, pull the default model if needed.
+ollama pull gemma4:e2b-it-q4_K_M
+python3 run.py
+```
+
+To use an installed model, check `ollama list` and set `LARA_MODEL` in a root `.env`. For a model-free run, use `python3 run.py --rules`. On Windows, substitute `py` for `python3`.
+
+The launcher prepares `.venv`, installs pinned dependencies and builds changed browser sources. First use needs access to package registries. Use `--port 8714` to change the port. Stop with Ctrl+C. Native records persist under `.lara/` and Compose uses a named volume.
+
+## Follow a case
+
+1. **Collect evidence.** Choose **Start investigation → Inspection review**. Select `INS-204` on pump `P-204`, attach the [sample field note](data/examples/inspection-note.md) and clear **Prepare a maintenance request**.
+2. **Inspect the findings.** Follow Research, Analysis and Verification through the [case](docs/screens/case.png). Check the procedure revision, units, citations and unresolved questions. A revision creates a linked attempt. **Export case** offers a printable report, PDF through the print dialog and a JSON evidence bundle.
+3. **Compare access.** Start incident `INC-204` with maintenance preparation enabled. Open **Information Highways**. Inspect the recorded route, then switch to **Supervisor** and resolve the same plan again.
+4. **Review the draft.** When verification passes, a different supervisor can accept or reject the request with a reason in **Approvals**. Inspect the decision in **Audit Trail**. An accepted request produces a simulated receipt.
+
+## Information Highways
+
+LARA checks the nodes and edges a request can use before retrieving evidence. It ranks permitted paths by relevance, trust, freshness, availability and cost. The graph and list show selected routes, alternatives and missing capabilities.
+
+| Operator · recorded route | Supervisor · current route |
+| --- | --- |
+| [![Operator route with 11 selected nodes](docs/screens/recorded.png)](docs/screens/recorded.png) | [![Supervisor comparison showing two additional permitted nodes](docs/screens/compare.png)](docs/screens/compare.png) |
+| Maya used 11 nodes for the incident draft. | Ravi can see 13, including the vendor contract and simulated request tool. |
+
+These captures use the same synthetic incident. Resolving the route again leaves the original evidence and approval requirements intact. [Inspect the routing rules](docs/RUNTIME.md#information-highways) or [walk through all 16 screens](docs/screens/README.md). For an offline tour, open [PREVIEW.html](PREVIEW.html) from a checkout or extracted ZIP.
+
+## Configure your installation
+
+| Component | Local default | Options |
+| --- | --- | --- |
+| Inference | Native Ollama or explicit rules mode | OpenAI-compatible chat completions, Gemini, Anthropic or Vertex AI |
+| Records | SQLite | PostgreSQL or Firestore |
+| Attachments | Private local directory | S3-compatible storage or Google Cloud Storage |
+| Application | React and TypeScript served by FastAPI | Run directly, in Compose or as a non-root container on a host of your choice |
+
+Choose one model profile on the server. LARA never switches providers automatically. Hosted models may receive request text and scoped evidence. Review the [configuration template](.env.example) and [deployment guide](docs/DEPLOYMENT.md) before introducing credentials or private records.
+
+## Explore the project
+
+- [Runtime and governance](docs/RUNTIME.md) explains delegation, verification, human review, approved memory and versioned strategies in Evolution Lab.
+- [Workspace setup](docs/WORKSPACES.md) covers importing records, provisioning roles and revoking accounts.
+- [API contracts](contracts/) include OpenAPI in JSON and YAML and the workspace import schema.
+- [Bright Lattice](DESIGN.md) and [workbench design](docs/WORKBENCH_DESIGN.md) document the visual language and accessibility choices.
+- [Documentation index](docs/README.md) links the development setup, release procedure and original buildathon archive.
+
+[Contribute](CONTRIBUTING.md) · [Report a security concern privately](SECURITY.md) · [Review the release checklist](checklists/RELEASE_AND_DEMO.md)

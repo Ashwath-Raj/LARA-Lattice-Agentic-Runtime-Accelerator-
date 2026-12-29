@@ -1,1 +1,422 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LARA Bright Lattice — Asset Preview</title><link rel="stylesheet" href="styles/lara-theme.css"><style>body{padding:32px}.wrap{max-width:1200px;margin:auto}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}.tile{background:white;border:1px solid var(--lara-line);border-radius:20px;padding:16px;overflow:hidden}.tile img{width:100%;height:auto;display:block}.wide{grid-column:1/-1}.title{font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;margin-bottom:12px}</style></head><body><main class="wrap"><h1>LARA — Bright Lattice</h1><p>Preview of included brand and workflow assets.</p><section class="grid"><article class="tile"><div class="title">Brand mark</div><img src="assets/brand/lara-mark.svg" alt="Brand mark"></article><article class="tile"><div class="title">Wordmark</div><img src="assets/brand/lara-wordmark.svg" alt="Wordmark"></article><article class="tile"><div class="title">Palette</div><img src="assets/brand/lara-palette.svg" alt="Palette"></article><article class="tile wide"><div class="title">Hero art</div><img src="assets/brand/lara-hero-art.svg" alt="Hero art"></article><article class="tile wide"><div class="title">Information Highways</div><img src="assets/illustrations/information-highways.svg" alt="Information Highways"></article><article class="tile wide"><div class="title">Agent Evolution</div><img src="assets/illustrations/agent-evolution.svg" alt="Agent Evolution"></article><article class="tile wide"><div class="title">Identity Governance</div><img src="assets/illustrations/identity-governance.svg" alt="Identity Governance"></article><article class="tile wide"><div class="title">End-to-End Workflow</div><img src="assets/illustrations/end-to-end-workflow.svg" alt="End-to-End Workflow"></article><article class="tile wide"><div class="title">Runtime Architecture</div><img src="assets/illustrations/runtime-architecture.svg" alt="Runtime Architecture"></article><article class="tile wide"><div class="title">Knowledge Fabric</div><img src="assets/illustrations/knowledge-fabric.svg" alt="Knowledge Fabric"></article><article class="tile wide"><div class="title">Agent Delegation</div><img src="assets/illustrations/agent-delegation.svg" alt="Agent Delegation"></article><article class="tile wide"><div class="title">Task-Scoped Environment</div><img src="assets/illustrations/task-scoped-environment.svg" alt="Task-Scoped Environment"></article><article class="tile wide"><div class="title">Institutional Memory</div><img src="assets/illustrations/institutional-memory.svg" alt="Institutional Memory"></article></section></main></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>LARA · Workbench tour</title>
+    <link rel="icon" type="image/svg+xml" href="frontend/public/lara.svg" />
+    <link rel="stylesheet" href="frontend/src/styles/tokens.css" />
+    <link rel="stylesheet" href="docs/screens/preview.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <div class="brand">
+          <img
+            src="frontend/public/lara.svg"
+            width="40"
+            height="40"
+            alt=""
+          />LARA
+        </div>
+        <nav aria-label="Tour">
+          <a href="#cases">Cases</a><a href="#work">Workbench</a
+          ><a href="#authority">Governance</a><a href="#outputs">Reports</a>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="hero">
+        <div>
+          <div class="tag">Lattice Agentic Runtime Accelerator</div>
+          <h1>From field report to human review</h1>
+          <p>
+            Follow two investigations into pump P-204 at Northstar. LARA used a
+            local Gemma model to review synthetic records. Maintenance
+            submission is simulated.
+          </p>
+          <div class="row">
+            <a class="primary" href="#cases">Explore the cases ↓</a>
+            <a href="README.md">Setup guide ↗</a>
+          </div>
+        </div>
+        <img
+          src="frontend/public/lattice.svg"
+          alt=""
+          width="720"
+          height="332"
+        />
+      </section>
+      <section id="cases" aria-label="Example cases">
+        <div class="grid">
+          <article class="case">
+            <span class="state">Completed · INS-204</span>
+            <h3>Northstar inspection review</h3>
+            <p>
+              Three specialist calls examined six evidence records, including a
+              field note. All six verification checks passed on the second
+              attempt. The evidence leaves the cause unresolved.
+            </p>
+            <div class="row">
+              <a href="docs/screens/case.png">Inspection findings ↗</a
+              ><a href="docs/screens/highways.png">Recorded route ↗</a>
+            </div>
+          </article>
+          <article class="case">
+            <span class="state pending">Awaiting supervisor · INC-204</span>
+            <h3>Pump vibration at Northstar</h3>
+            <p>
+              Both readings exceeded the registered review thresholds. The
+              operator prepared a maintenance draft for an independent decision.
+              No work order was issued.
+            </p>
+            <div class="row">
+              <a href="docs/screens/approval.png">Supervisor review ↗</a>
+            </div>
+          </article>
+        </div>
+      </section>
+      <section id="work" aria-labelledby="work-heading">
+        <h2 id="work-heading">Inside the workbench</h2>
+        <div class="grid">
+          <a class="card" href="docs/screens/signin.png">
+            <div class="image">
+              <img src="docs/screens/signin.png" alt="" loading="lazy" />
+            </div>
+            <div class="copy">
+              <h3>Sign in <span aria-hidden="true">↗</span></h3>
+              <p>
+                Select a synthetic identity or use a provisioned workspace
+                account.
+              </p>
+            </div>
+          </a>
+          <a class="card" href="docs/screens/workbench.png">
+            <div class="image">
+              <img src="docs/screens/workbench.png" alt="" loading="lazy" />
+            </div>
+            <div class="copy">
+              <h3>Overview <span aria-hidden="true">↗</span></h3>
+              <p>
+                Start an investigation, check the model and see pending
+                decisions.
+              </p>
+            </div>
+          </a>
+          <a class="card" href="docs/screens/queue.png">
+            <div class="image">
+              <img src="docs/screens/queue.png" alt="" loading="lazy" />
+            </div>
+            <div class="copy">
+              <h3>Investigations <span aria-hidden="true">↗</span></h3>
+              <p>Find the latest attempt by asset, incident, owner or trace.</p>
+            </div>
+          </a>
+          <a class="card" href="docs/screens/intake.png">
+            <div class="image">
+              <img src="docs/screens/intake.png" alt="" loading="lazy" />
+            </div>
+            <div class="copy">
+              <h3>New investigation <span aria-hidden="true">↗</span></h3>
+              <p>
+                Choose an incident or inspection and attach a supporting report.
+              </p>
+            </div>
+          </a>
+          <a class="card" href="docs/screens/case.png">
+            <div class="image">
+              <img src="docs/screens/case.png" alt="" loading="lazy" />
+            </div>
+            <div class="copy">
+              <h3>Inspection findings <span aria-hidden="true">↗</span></h3>
+              <p>
+                Compare the readings for pump P-204 with its recorded limits.
+                See what remains uncertain.
+              </p>
+            </div>
+          </a>
+          <a class="card" href="docs/screens/highways.png">
+            <div class="image">
+              <img src="docs/screens/highways.png" alt="" loading="lazy" />
+            </div>
+            <div class="copy">
+              <h3>Information Highways <span aria-hidden="true">↗</span></h3>
+              <p>
+                Inspect the five source paths, three specialists, two skills and
+                calculator selected for INS-204.
+              </p>
+            </div>
+          </a>
+        </div>
+      </section>
+      <section id="authority" aria-labelledby="authority-heading">
+        <h2 id="authority-heading">Specialists and human oversight</h2>
+        <div class="grid">
+          <a class="card" href="docs/screens/recorded.png">
+            <div class="image">
+              <img src="docs/screens/recorded.png" alt="" loading="lazy" />
+            </div>
+            <div class="copy">
+              <h3>
+                Operator’s recorded route <span aria-hidden="true">↗</span>
+              </h3>
+              <p>
+                Maya’s incident investigation selected 11 nodes. Follow the
+                sources and tools used to prepare the original draft.
+              </p>
+            </div>
+          </a>
+          <a class="card" href="docs/screens/compare.png">
+            <div class="image">
+              <img src="docs/screens/compare.png" alt="" loading="lazy" />
+            </div>
+            <div class="copy">
+              <h3>
+                Supervisor’s current route <span aria-hidden="true">↗</span>
+              </h3>
+              <p>
+                Ravi can see two additional nodes for the same incident. His
+                access leaves the operator’s evidence and authority unchanged.
+              </p>
+            </div>
+          </a>
+          <a class="card" href="docs/screens/agents.png">
+            <div class="image">
+              <img src="docs/screens/agents.png" alt="" loading="lazy" />
+            </div>
+            <div class="copy">
+              <h3>Agent Fleet <span aria-hidden="true">↗</span></h3>
+              <p>
+                Review each specialist’s permissions, version and delegated
+                evidence.
+              </p>
+            </div>
+          </a>
+          <a class="card" href="docs/screens/approval.png">
+            <div class="image">
+              <img src="docs/screens/approval.png" alt="" loading="lazy" />
+            </div>
+            <div class="copy">
+              <h3>Approvals <span aria-hidden="true">↗</span></h3>
+              <p>
+                A different supervisor checks the incident evidence before any
+                simulated submission.
+              </p>
+            </div>
+          </a>
+          <a class="card" href="docs/screens/governance.png">
+            <div class="image">
+              <img src="docs/screens/governance.png" alt="" loading="lazy" />
+            </div>
+            <div class="copy">
+              <h3>Governance <span aria-hidden="true">↗</span></h3>
+              <p>
+                Inspect identity attributes, simulate access decisions and
+                manage source availability.
+              </p>
+            </div>
+          </a>
+          <a class="card" href="docs/screens/evolution.png">
+            <div class="image">
+              <img src="docs/screens/evolution.png" alt="" loading="lazy" />
+            </div>
+            <div class="copy">
+              <h3>Evolution Lab <span aria-hidden="true">↗</span></h3>
+              <p>
+                Review a failure, evaluate a proposed change and inspect the
+                version history.
+              </p>
+            </div>
+          </a>
+        </div>
+      </section>
+      <section id="outputs" aria-labelledby="outputs-heading">
+        <h2 id="outputs-heading">Traces and reports</h2>
+        <div class="grid">
+          <a class="card" href="docs/screens/timeline.png">
+            <div class="image">
+              <img src="docs/screens/timeline.png" alt="" loading="lazy" />
+            </div>
+            <div class="copy">
+              <h3>Audit Trail <span aria-hidden="true">↗</span></h3>
+              <p>
+                Follow an investigation from intake to verification by trace ID.
+              </p>
+            </div>
+          </a>
+          <a class="card" href="docs/screens/measures.png">
+            <div class="image">
+              <img src="docs/screens/measures.png" alt="" loading="lazy" />
+            </div>
+            <div class="copy">
+              <h3>Pilot measures <span aria-hidden="true">↗</span></h3>
+              <p>
+                Compare observed preparation times, corrections and model use
+                across attempts.
+              </p>
+            </div>
+          </a>
+          <a class="card" href="docs/screens/report.png">
+            <div class="image">
+              <img src="docs/screens/report.png" alt="" loading="lazy" />
+            </div>
+            <div class="copy">
+              <h3>Case export <span aria-hidden="true">↗</span></h3>
+              <p>
+                Save a review copy of the findings and evidence as a PDF or
+                download the full JSON record.
+              </p>
+            </div>
+          </a>
+          <a class="card" href="docs/screens/mobile.png">
+            <div class="image">
+              <img src="docs/screens/mobile.png" alt="" loading="lazy" />
+            </div>
+            <div class="copy">
+              <h3>On a phone <span aria-hidden="true">↗</span></h3>
+              <p>
+                Review work and inspect permitted records on a narrow screen.
+              </p>
+            </div>
+          </a>
+        </div>
+      </section>
+      <details id="design">
+        <summary>Bright Lattice · Original design assets</summary>
+        <div class="grid">
+          <figure>
+            <a href="assets/brand/lara-mark.svg"
+              ><img
+                loading="lazy"
+                alt="Open Lattice mark"
+                src="assets/brand/lara-mark.svg"
+            /></a>
+            <figcaption>Lattice mark</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/brand/lara-wordmark.svg"
+              ><img
+                loading="lazy"
+                alt="Open Wordmark"
+                src="assets/brand/lara-wordmark.svg"
+            /></a>
+            <figcaption>Wordmark</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/brand/lara-palette.svg"
+              ><img
+                loading="lazy"
+                alt="Open Palette"
+                src="assets/brand/lara-palette.svg"
+            /></a>
+            <figcaption>Palette</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/brand/lara-hero-art.svg"
+              ><img
+                loading="lazy"
+                alt="Open Hero illustration"
+                src="assets/brand/lara-hero-art.svg"
+            /></a>
+            <figcaption>Hero illustration</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/illustrations/information-highways.svg"
+              ><img
+                loading="lazy"
+                alt="Open Information Highways"
+                src="assets/illustrations/information-highways.svg"
+            /></a>
+            <figcaption>Information Highways</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/illustrations/agent-evolution.svg"
+              ><img
+                loading="lazy"
+                alt="Open Agent evolution"
+                src="assets/illustrations/agent-evolution.svg"
+            /></a>
+            <figcaption>Agent evolution</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/illustrations/identity-governance.svg"
+              ><img
+                loading="lazy"
+                alt="Open Identity governance"
+                src="assets/illustrations/identity-governance.svg"
+            /></a>
+            <figcaption>Identity governance</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/illustrations/end-to-end-workflow.svg"
+              ><img
+                loading="lazy"
+                alt="Open End-to-end workflow"
+                src="assets/illustrations/end-to-end-workflow.svg"
+            /></a>
+            <figcaption>End-to-end workflow</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/illustrations/runtime-architecture.svg"
+              ><img
+                loading="lazy"
+                alt="Open Runtime architecture"
+                src="assets/illustrations/runtime-architecture.svg"
+            /></a>
+            <figcaption>Runtime architecture</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/illustrations/knowledge-fabric.svg"
+              ><img
+                loading="lazy"
+                alt="Open Knowledge fabric"
+                src="assets/illustrations/knowledge-fabric.svg"
+            /></a>
+            <figcaption>Knowledge fabric</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/illustrations/agent-delegation.svg"
+              ><img
+                loading="lazy"
+                alt="Open Agent delegation"
+                src="assets/illustrations/agent-delegation.svg"
+            /></a>
+            <figcaption>Agent delegation</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/illustrations/task-scoped-environment.svg"
+              ><img
+                loading="lazy"
+                alt="Open Task environment"
+                src="assets/illustrations/task-scoped-environment.svg"
+            /></a>
+            <figcaption>Task environment</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/illustrations/institutional-memory.svg"
+              ><img
+                loading="lazy"
+                alt="Open Institutional memory"
+                src="assets/illustrations/institutional-memory.svg"
+            /></a>
+            <figcaption>Institutional memory</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/patterns/lattice-grid.svg"
+              ><img
+                loading="lazy"
+                alt="Open Lattice grid"
+                src="assets/patterns/lattice-grid.svg"
+            /></a>
+            <figcaption>Lattice grid</figcaption>
+          </figure>
+        </div>
+      </details>
+    </main>
+    <footer class="wrap">
+      LARA · Bright Lattice &nbsp; / &nbsp; Local Gemma via Ollama &nbsp; /
+      &nbsp; Synthetic demonstration
+    </footer>
+  </body>
+</html>

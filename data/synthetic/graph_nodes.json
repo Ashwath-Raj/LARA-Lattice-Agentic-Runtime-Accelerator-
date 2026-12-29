@@ -15,7 +15,11 @@
     ],
     "status": "ACTIVE",
     "synthetic": true,
-    "trust_score": 0.95
+    "trust_score": 0.95,
+    "capabilities": [
+      "incident-investigation"
+    ],
+    "latency_ms": 2
   },
   {
     "node_id": "source:incident-log",
@@ -33,7 +37,12 @@
     ],
     "status": "ACTIVE",
     "synthetic": true,
-    "trust_score": 0.95
+    "trust_score": 0.95,
+    "capabilities": [
+      "incident_research"
+    ],
+    "document_key": "incidents",
+    "latency_ms": 10
   },
   {
     "node_id": "source:asset-registry",
@@ -47,11 +56,17 @@
       "runtime_admin"
     ],
     "purposes": [
-      "incident_investigation"
+      "incident_investigation",
+      "inspection_maintenance"
     ],
     "status": "ACTIVE",
     "synthetic": true,
-    "trust_score": 0.95
+    "trust_score": 0.95,
+    "capabilities": [
+      "asset_context"
+    ],
+    "document_key": "assets",
+    "latency_ms": 10
   },
   {
     "node_id": "source:maintenance-history",
@@ -65,11 +80,17 @@
       "runtime_admin"
     ],
     "purposes": [
-      "incident_investigation"
+      "incident_investigation",
+      "inspection_maintenance"
     ],
     "status": "ACTIVE",
     "synthetic": true,
-    "trust_score": 0.95
+    "trust_score": 0.95,
+    "capabilities": [
+      "maintenance_history"
+    ],
+    "document_key": "maintenance_history",
+    "latency_ms": 10
   },
   {
     "node_id": "source:sop-current",
@@ -83,11 +104,20 @@
       "runtime_admin"
     ],
     "purposes": [
-      "incident_investigation"
+      "incident_investigation",
+      "inspection_maintenance"
     ],
     "status": "ACTIVE",
     "synthetic": true,
-    "trust_score": 0.95
+    "trust_score": 0.95,
+    "capabilities": [
+      "procedure_check"
+    ],
+    "document_key": "sop-current",
+    "revision": "3.2",
+    "effective_date": "2026-09-01",
+    "document_status": "CURRENT",
+    "latency_ms": 10
   },
   {
     "node_id": "source:vendor-contract",
@@ -104,7 +134,14 @@
     ],
     "status": "ACTIVE",
     "synthetic": true,
-    "trust_score": 0.95
+    "trust_score": 0.95,
+    "capabilities": [
+      "commercial_context"
+    ],
+    "document_key": "vendor_contracts",
+    "department": "operations",
+    "project": "plant-alpha",
+    "latency_ms": 10
   },
   {
     "node_id": "agent:research",
@@ -118,11 +155,16 @@
       "runtime_admin"
     ],
     "purposes": [
-      "incident_investigation"
+      "incident_investigation",
+      "inspection_maintenance"
     ],
     "status": "ACTIVE",
     "synthetic": true,
-    "trust_score": 0.95
+    "trust_score": 0.95,
+    "capabilities": [
+      "research"
+    ],
+    "latency_ms": 100
   },
   {
     "node_id": "agent:analysis",
@@ -136,11 +178,16 @@
       "runtime_admin"
     ],
     "purposes": [
-      "incident_investigation"
+      "incident_investigation",
+      "inspection_maintenance"
     ],
     "status": "ACTIVE",
     "synthetic": true,
-    "trust_score": 0.95
+    "trust_score": 0.95,
+    "capabilities": [
+      "analysis"
+    ],
+    "latency_ms": 100
   },
   {
     "node_id": "agent:verification",
@@ -154,11 +201,16 @@
       "runtime_admin"
     ],
     "purposes": [
-      "incident_investigation"
+      "incident_investigation",
+      "inspection_maintenance"
     ],
     "status": "ACTIVE",
     "synthetic": true,
-    "trust_score": 0.95
+    "trust_score": 0.95,
+    "capabilities": [
+      "verification"
+    ],
+    "latency_ms": 100
   },
   {
     "node_id": "skill:evidence-synthesis",
@@ -172,11 +224,16 @@
       "runtime_admin"
     ],
     "purposes": [
-      "incident_investigation"
+      "incident_investigation",
+      "inspection_maintenance"
     ],
     "status": "ACTIVE",
     "synthetic": true,
-    "trust_score": 0.95
+    "trust_score": 0.95,
+    "capabilities": [
+      "evidence_synthesis"
+    ],
+    "latency_ms": 2
   },
   {
     "node_id": "skill:sop-revision-check",
@@ -190,11 +247,16 @@
       "runtime_admin"
     ],
     "purposes": [
-      "incident_investigation"
+      "incident_investigation",
+      "inspection_maintenance"
     ],
     "status": "ACTIVE",
     "synthetic": true,
-    "trust_score": 0.95
+    "trust_score": 0.95,
+    "capabilities": [
+      "revision_check"
+    ],
+    "latency_ms": 2
   },
   {
     "node_id": "tool:calculator-safe",
@@ -208,11 +270,16 @@
       "runtime_admin"
     ],
     "purposes": [
-      "incident_investigation"
+      "incident_investigation",
+      "inspection_maintenance"
     ],
     "status": "ACTIVE",
     "synthetic": true,
-    "trust_score": 0.95
+    "trust_score": 0.95,
+    "capabilities": [
+      "calculation"
+    ],
+    "latency_ms": 20
   },
   {
     "node_id": "tool:maintenance-request",
@@ -221,15 +288,19 @@
     "name": "Simulated Maintenance Request",
     "classification": "INTERNAL",
     "allowed_roles": [
-      "supervisor",
-      "runtime_admin"
+      "supervisor"
     ],
     "purposes": [
-      "incident_investigation"
+      "incident_investigation",
+      "inspection_maintenance"
     ],
     "status": "ACTIVE",
     "synthetic": true,
-    "trust_score": 0.95
+    "trust_score": 0.95,
+    "capabilities": [
+      "maintenance_review"
+    ],
+    "latency_ms": 20
   },
   {
     "node_id": "tool:equipment-control",
@@ -239,10 +310,158 @@
     "classification": "RESTRICTED",
     "allowed_roles": [],
     "purposes": [
-      "incident_investigation"
+      "incident_investigation",
+      "inspection_maintenance"
+    ],
+    "status": "UNSUPPORTED",
+    "synthetic": true,
+    "trust_score": 0.95,
+    "capabilities": [
+      "equipment_control"
+    ],
+    "latency_ms": 20
+  },
+  {
+    "node_id": "workflow:inspection-maintenance",
+    "tenant_id": "demo-enterprise",
+    "type": "workflow",
+    "name": "Inspection to maintenance",
+    "classification": "INTERNAL",
+    "allowed_roles": [
+      "operator",
+      "supervisor",
+      "runtime_admin"
+    ],
+    "purposes": [
+      "inspection_maintenance"
     ],
     "status": "ACTIVE",
     "synthetic": true,
-    "trust_score": 0.95
+    "trust_score": 0.95,
+    "capabilities": [
+      "inspection_maintenance"
+    ],
+    "latency_ms": 2
+  },
+  {
+    "node_id": "source:inspection-register",
+    "tenant_id": "demo-enterprise",
+    "type": "source",
+    "name": "Inspection register",
+    "classification": "INTERNAL",
+    "allowed_roles": [
+      "operator",
+      "supervisor",
+      "runtime_admin"
+    ],
+    "purposes": [
+      "incident_investigation",
+      "inspection_maintenance"
+    ],
+    "status": "ACTIVE",
+    "synthetic": true,
+    "trust_score": 0.95,
+    "capabilities": [
+      "inspection_record"
+    ],
+    "document_key": "inspections",
+    "latency_ms": 10
+  },
+  {
+    "node_id": "source:sop-obsolete",
+    "tenant_id": "demo-enterprise",
+    "type": "source",
+    "name": "Superseded procedure",
+    "classification": "INTERNAL",
+    "allowed_roles": [
+      "operator",
+      "supervisor",
+      "runtime_admin"
+    ],
+    "purposes": [
+      "incident_investigation",
+      "inspection_maintenance"
+    ],
+    "status": "OBSOLETE",
+    "synthetic": true,
+    "trust_score": 0.95,
+    "capabilities": [
+      "procedure_check"
+    ],
+    "document_key": "sop-obsolete",
+    "revision": "2.1",
+    "effective_date": "2025-02-01",
+    "document_status": "OBSOLETE",
+    "latency_ms": 10
+  },
+  {
+    "node_id": "source:attachments",
+    "tenant_id": "demo-enterprise",
+    "type": "source",
+    "name": "Attached reports",
+    "classification": "INTERNAL",
+    "allowed_roles": [
+      "operator",
+      "supervisor",
+      "runtime_admin"
+    ],
+    "purposes": [
+      "incident_investigation",
+      "inspection_maintenance"
+    ],
+    "status": "ACTIVE",
+    "synthetic": true,
+    "trust_score": 0.95,
+    "capabilities": [
+      "attachments"
+    ],
+    "document_key": "attachments",
+    "latency_ms": 10
+  },
+  {
+    "node_id": "memory:reviewed-cases",
+    "tenant_id": "demo-enterprise",
+    "type": "memory",
+    "name": "Approved case memory",
+    "classification": "INTERNAL",
+    "allowed_roles": [
+      "operator",
+      "supervisor",
+      "runtime_admin"
+    ],
+    "purposes": [
+      "incident_investigation",
+      "inspection_maintenance"
+    ],
+    "status": "ACTIVE",
+    "synthetic": true,
+    "trust_score": 0.95,
+    "capabilities": [
+      "reviewed_memory"
+    ],
+    "document_key": "memory",
+    "latency_ms": 10
+  },
+  {
+    "node_id": "tool:goboxd-sandbox",
+    "tenant_id": "demo-enterprise",
+    "type": "tool",
+    "name": "Registered sandbox check",
+    "classification": "INTERNAL",
+    "allowed_roles": [
+      "operator",
+      "supervisor",
+      "runtime_admin"
+    ],
+    "purposes": [
+      "incident_investigation",
+      "inspection_maintenance"
+    ],
+    "status": "ACTIVE",
+    "synthetic": true,
+    "trust_score": 0.95,
+    "capabilities": [
+      "registered_check"
+    ]
   }
 ]

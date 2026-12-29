@@ -1,0 +1,127 @@
+.lab-grid {
+  display: grid;
+  grid-template-columns: minmax(268px, 0.85fr) minmax(0, 2fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.lab-list {
+  padding: 13px;
+  display: grid;
+  gap: 6px;
+  max-height: 74vh;
+  overflow: auto;
+}
+.lab-list > :is(button, a) {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  text-decoration: none;
+  color: var(--ink);
+  padding: 16px;
+  gap: 6px;
+  border: 1px solid transparent;
+  background: white;
+  border-radius: 15px;
+  min-width: 0;
+}
+.lab-list > :is(button, a):hover {
+  background: var(--soft);
+}
+.lab-list > :is([aria-pressed='true'], [aria-current]) {
+  border-color: #7746de;
+  box-shadow: inset 0 0 0 1px #7746de;
+  background: #f7f4ff;
+}
+.lab-list .row {
+  width: 100%;
+}
+.lab-list :is(time, span:not(.badge)) {
+  font-size: 12px;
+  color: var(--muted);
+}
+.lab-list strong {
+  margin-top: 5px;
+  letter-spacing: -0.025em;
+}
+.signal-detail > div > h2 {
+  font-size: clamp(23px, 2.1vw, 30px);
+  letter-spacing: -0.044em;
+}
+.lab-grid p {
+  font-size: 14px;
+}
+.observed {
+  background: var(--soft);
+  padding: 17px;
+  border-radius: 14px;
+}
+.diff-add {
+  background: #edf9f0;
+  color: #185235;
+  padding: 15px;
+  border-radius: 14px;
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+}
+.diff-add svg {
+  margin-top: 3px;
+}
+.diff-add p {
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.62;
+  white-space: pre-wrap;
+}
+.fixture-table > div {
+  display: grid;
+  grid-template-columns: 1fr 63px 50px;
+  gap: 10px;
+  padding: 13px 0;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.fixture-table > .caps {
+  font-size: 11px;
+}
+.fixture-table code {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 5px;
+}
+.fixture-table > div > span:not(:first-child) {
+  text-align: center;
+}
+.fixture-table .pass {
+  color: #0e7542;
+}
+.fixture-table .fail {
+  color: var(--danger);
+}
+@media (max-width: 1000px) {
+  .lab-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lab-list {
+    display: flex;
+    overflow: auto;
+  }
+  .lab-list > :is(button, a) {
+    flex: 0 0 min(266px, 93%);
+    padding: 12px;
+  }
+  .lab-list > :only-child {
+    flex: 1;
+  }
+}
+@media (max-width: 520px) {
+  .fixture-table > div {
+    grid-template-columns: 1fr 53px 32px;
+    gap: 6px;
+  }
+  .fixture-table > .caps {
+    letter-spacing: 0.05em;
+  }
+}

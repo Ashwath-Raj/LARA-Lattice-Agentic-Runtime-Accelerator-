@@ -1,0 +1,6 @@
+# Use a preloaded portable image with the regular loopback Compose settings.
+# Supply LARA_IMAGE=lara:<full commit> and start Compose with --no-build.
+services:
+  lara:
+    image: ${LARA_IMAGE:?Set LARA_IMAGE to the verified image tag}
+    pull_policy: never

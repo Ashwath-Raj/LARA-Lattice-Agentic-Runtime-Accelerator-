@@ -1,0 +1,206 @@
+name: Portable CI and delivery
+
+"on":
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Unit and integration coverage runs without model keys or a live sandbox.
+env:
+  LARA_RUN_REAL_SANDBOX_TESTS: "false"
+  GOBOXD_KILL_SWITCH: "true"
+  LARA_MODEL_PROVIDER: rules
+
+jobs:
+  runtime:
+    name: Runtime and API contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate workflow and container check scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 "$archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" .github/workflows/*.yml
+          shellcheck .github/scripts/check-image.sh
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: Install the locked development profile
+        run: |
+          python -m pip install --disable-pip-version-check -r requirements-dev.txt
+          python -m pip check
+      - name: Check Python source
+        run: |
+          python -m ruff check backend/app scripts tests run.py
+          python -m ruff format --check backend/app scripts tests run.py
+          python -m compileall -q backend/app scripts tests run.py
+      - name: Exercise local workflows, access checks and API behaviour
+        run: python -m pytest -q -ra --ignore=tests/integration/test_live_goboxd_vm.py
+      - name: Check the OpenAPI and workspace schemas for drift
+        run: |
+          python -m scripts.export_contracts
+          version=$(jq -er '.info.version' contracts/openapi.json)
+          test -s "docs/releases/$version.md"
+          git diff --exit-code -- contracts/
+          test -z "$(git ls-files --others --exclude-standard -- contracts/)"
+
+  adapters:
+    name: Optional storage and model adapters
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install optional drivers together and check their dependencies
+        run: |
+          python -m pip install --disable-pip-version-check -r requirements-dev.txt -r requirements-cloud.txt
+          python -m pip check
+          python -c "import boto3, psycopg, psycopg_pool, google.genai, google.cloud.firestore, google.cloud.storage"
+      - name: Exercise adapters with local fixtures
+        run: python -m pytest -q -ra tests/unit/test_firestore_repo.py tests/unit/test_vertex_ai.py tests/unit/test_model_profiles.py
+
+  workbench:
+    name: Workbench and portable ZIP
+    outputs:
+      digest: ${{ steps.zip.outputs.artifact-digest }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Check frontend source
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run lint
+          npm run format:check
+      - name: Exercise browser workflows and API transport
+        working-directory: frontend
+        run: npm test
+      - name: Compile TypeScript, build with Vite and package the committed tree
+        run: |
+          python -m scripts.package_release "$RUNNER_TEMP/LARA-portable.zip"
+          python -m scripts.verify_release "$RUNNER_TEMP/LARA-portable.zip" --revision "$GITHUB_SHA"
+      - name: Store the verified portable ZIP
+        id: zip
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/LARA-portable.zip
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 7 || 14 }}
+
+  container:
+    name: Compose profiles and container image
+    outputs:
+      digest: ${{ steps.image.outputs.artifact-digest }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Resolve development and local AI profiles without pulling a model
+        run: |
+          docker compose -f compose.yaml config --quiet
+          docker compose -f compose.yaml -f compose.local-ai.yaml config --quiet
+      - name: Load the exported image, check the running workbench and verify persistence
+        run: bash .github/scripts/check-image.sh
+      - name: Store the checked Linux image for delivery
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        id: image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/LARA-linux-amd64.tar.gz
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 14
+
+  deliver:
+    name: Attest main builds and deliver checksums
+    needs: [runtime, adapters, workbench, container]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      # Do not check out application code in this job. Upload digests identify the exact
+      # unwrapped bytes from the two preceding jobs, including on a partial rerun.
+      - name: Bind the upload digests to the two release filenames
+        shell: bash
+        env:
+          ZIP_DIGEST: ${{ needs.workbench.outputs.digest }}
+          IMAGE_DIGEST: ${{ needs.container.outputs.digest }}
+        run: |
+          set -euo pipefail
+          zip="${ZIP_DIGEST#sha256:}"
+          image="${IMAGE_DIGEST#sha256:}"
+          [[ "$zip" =~ ^[a-f0-9]{64}$ && "$image" =~ ^[a-f0-9]{64}$ ]]
+          printf '%s  LARA-portable.zip\n%s  LARA-linux-amd64.tar.gz\n' \
+            "$zip" "$image" > LARA-SHA256SUMS.txt
+      - name: Attest the ZIP and container archive
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: LARA-SHA256SUMS.txt
+          create-storage-record: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: LARA-SHA256SUMS.txt
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 14
+      - name: Record the promotion source
+        run: |
+          {
+            echo "### Portable delivery"
+            echo "Revision \`$GITHUB_SHA\` · Run \`$GITHUB_RUN_ID\`"
+            echo
+            echo "Download the three files from this run. Verify with \`sha256sum -c LARA-SHA256SUMS.txt\`."
+            echo
+            echo "\`\`\`text"
+            cat LARA-SHA256SUMS.txt
+            echo "\`\`\`"
+          } >> "$GITHUB_STEP_SUMMARY"

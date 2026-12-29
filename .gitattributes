@@ -1,0 +1,13 @@
+# Keep scripts executable in Linux containers and source fingerprints consistent.
+* text=auto eol=lf
+*.png binary
+*.woff2 binary
+
+# Regenerate these from the schemas and dependency declarations when needed.
+contracts/openapi.json linguist-generated=true
+contracts/openapi.yaml linguist-generated=true
+contracts/workspace.schema.json linguist-generated=true
+frontend/package-lock.json linguist-generated=true
+
+# Historical scripts illustrate the old buildathon environment.
+docs/history/** linguist-documentation=true

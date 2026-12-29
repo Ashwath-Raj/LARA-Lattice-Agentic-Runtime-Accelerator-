@@ -1,0 +1,26 @@
+name: Feature request
+description: Propose a change to a LARA workflow, integration or developer experience.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Use synthetic examples. Leave out operational records, account details and credentials.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Who needs this and what is difficult today?
+      description: Describe one workflow, the person responsible and what currently gets in their way.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would a successful outcome look like?
+      description: Give a concrete example someone could use to review the change.
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Permissions, data and deployment
+      description: Mention any affected roles, approval boundaries, model inputs or local installation requirements.

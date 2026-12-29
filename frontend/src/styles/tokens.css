@@ -1,0 +1,48 @@
+:root {
+  color-scheme: light;
+  --canvas: #f5ffe8;
+  --ink: #101014;
+  --muted: #566052;
+  --line: #d8e0ce;
+  --soft: #f5f7f2;
+  --white: #fff;
+  --blue: #4b43f5;
+  --blue-dark: #342bcc;
+  --blue-pale: #efefff;
+  --cyan: #00b9e8;
+  --cyan-pale: #daf6ff;
+  --magenta: #ec00d4;
+  --orange: #ff7138;
+  --green: #23c978;
+  --lilac: #c7b9ff;
+  --violet: #8b4dfa;
+  --lime: #e4ff88;
+  --danger: #ad252b;
+  --radius: 20px;
+  --pad: clamp(18px, 2vw, 28px);
+  --gap: 20px;
+  --rail: 244px;
+  --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-family: 'Inter Variable', Inter, system-ui, sans-serif;
+  font-synthesis: none;
+  color: var(--ink);
+  background: var(--canvas);
+  font-size: 15px;
+  line-height: 1.5;
+  letter-spacing: -0.012em;
+  font-feature-settings: 'cv11';
+  -webkit-font-smoothing: antialiased;
+}
+@media (max-width: 1180px) {
+  :root {
+    --rail: 216px;
+    --gap: 16px;
+  }
+}
+@media (max-width: 680px) {
+  :root {
+    --radius: 16px;
+    --pad: 17px;
+    --gap: 14px;
+  }
+}

@@ -1,0 +1,3 @@
+google-genai>=1,<3
+google-cloud-firestore>=2.19,<3
+google-cloud-storage>=3,<4
