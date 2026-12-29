@@ -9,6 +9,7 @@ from backend.app.core.dependencies import get_current_principal
 from backend.app.core.errors import ConflictError, PolicyDeniedError
 from backend.app.domain.models import AuditEvent, Principal
 from backend.app.schemas.api import TaskAccepted, TaskCreate, TaskResponse
+from backend.app.schemas.operations import CaseBundle
 from backend.app.schemas.work import ReportOption
 from backend.app.services.access import project_task, require_task, visible, visible_events
 from backend.app.services.audit import now_iso
@@ -110,7 +111,7 @@ def cancel_task(task_id: str, principal: Actor):
     return project_task(repo, principal, task)
 
 
-@router.get("/{task_id}/bundle")
+@router.get("/{task_id}/bundle", response_model=CaseBundle)
 def export_bundle(task_id: str, principal: Actor):
     task = get_task(task_id, principal)
     if task.get("redacted") or not task.get("result"):
@@ -130,7 +131,7 @@ def export_bundle(task_id: str, principal: Actor):
             "format": "lara.work-package.v1",
             "exported_at": now_iso(),
             "notice": "Maintenance submission is simulated. No equipment control or production dispatch.",
-            "task": TaskResponse.model_validate(task).model_dump(mode="json"),
+            "task": TaskResponse.model_validate(task).model_dump(mode="json", exclude_unset=True),
             "events": events,
             "measures": measure(task, events).model_dump(mode="json"),
         },

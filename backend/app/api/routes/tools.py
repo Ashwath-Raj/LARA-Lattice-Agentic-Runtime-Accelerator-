@@ -5,6 +5,8 @@ from fastapi import APIRouter, Depends
 from backend.app.core.dependencies import get_current_principal
 from backend.app.domain.models import Principal
 from backend.app.schemas.api import SandboxRunRequest, SandboxRunResponse, ToolExecuteRequest
+from backend.app.schemas.operations import CalculationResult, PendingReview
+from backend.app.services.retrieval import RetrievalResult
 from backend.app.tools.gateway import ToolGateway
 
 router = APIRouter(prefix="/tools", tags=["tools"])
@@ -16,7 +18,7 @@ def list_tools(principal: Principal = Depends(get_current_principal)):
     return gateway.list_tools(principal)
 
 
-@router.post("/execute")
+@router.post("/execute", response_model=CalculationResult | PendingReview | RetrievalResult)
 async def execute_tool(
     req: ToolExecuteRequest, principal: Principal = Depends(get_current_principal)
 ):

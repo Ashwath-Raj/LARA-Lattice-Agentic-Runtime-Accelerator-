@@ -5,17 +5,18 @@ from backend.app.core.config import settings
 from backend.app.core.dependencies import get_current_principal
 from backend.app.domain.models import Principal
 from backend.app.repositories.base import get_repository, tenant_key
+from backend.app.schemas.operations import Probe, Runtime
 from backend.app.services.identity import active_member
 
 router = APIRouter(prefix="/health", tags=["health"])
 
 
-@router.get("/live")
+@router.get("/live", response_model=Probe)
 def liveness():
     return {"status": "alive"}
 
 
-@router.get("/ready")
+@router.get("/ready", response_model=Probe, responses={503: {"model": Probe}})
 def readiness(response: Response):
     try:
         repo = get_repository()
@@ -32,7 +33,7 @@ def readiness(response: Response):
     return {"status": "ready" if ready else "not_ready"}
 
 
-@router.get("/runtime")
+@router.get("/runtime", response_model=Runtime)
 def runtime_status(principal: Principal = Depends(get_current_principal)):
     meta = get_repository().get("graph_meta", tenant_key(principal.tenant_id, "current"))
     model = model_status()

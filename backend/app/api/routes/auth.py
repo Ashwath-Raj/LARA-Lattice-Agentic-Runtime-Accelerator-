@@ -9,6 +9,7 @@ from backend.app.core.dependencies import get_current_principal
 from backend.app.core.errors import AuthenticationError, LARAError
 from backend.app.domain.models import Principal
 from backend.app.schemas.api import DemoLoginRequest, DemoLoginResponse, PrincipalResponse
+from backend.app.schemas.operations import LoginOptions
 from backend.app.services.identity import IdentityService
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -34,7 +35,7 @@ def _limit(request):
         recent.append(now)
 
 
-@router.get("/options")
+@router.get("/options", response_model=LoginOptions)
 def options():
     choices = []
     if settings.LARA_DEMO:

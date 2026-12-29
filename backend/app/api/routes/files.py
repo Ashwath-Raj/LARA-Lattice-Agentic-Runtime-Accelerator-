@@ -75,7 +75,19 @@ def upload_file(
     return public_file(meta)
 
 
-@router.get("/{file_id}/download")
+@router.get(
+    "/{file_id}/download",
+    response_class=Response,
+    responses={
+        200: {
+            "description": "Integrity-checked private attachment",
+            "content": {
+                mime: {"schema": {"type": "string", "format": "binary"}}
+                for mime in settings.ALLOWED_UPLOAD_MIME_TYPES
+            },
+        }
+    },
+)
 def download_file(
     file_id: str, task_id: str | None = None, principal: Principal = Depends(get_current_principal)
 ):
