@@ -1,284 +1,161 @@
-import React, { useEffect, useState } from 'react';
-import laraMark from '../../assets/logos/lara-mark.svg';
-import laraWordmark from '../../assets/logos/lara-wordmark.svg';
-import {
-  Activity, Bell, BookOpen, ChevronDown, CircleHelp, FileClock,
-  GitBranch, LayoutDashboard, ListChecks, Menu, Network, Search, Settings, ShieldCheck,
-  Users, Workflow, X
-} from 'lucide-react';
-import { EnvironmentBadge, IconButton } from '../ui';
-import { useAuth } from '../../features/auth/AuthContext';
-import { api } from '../../api/client';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Activity, ArrowRight, BookOpenCheck, Building2, ChevronDown, ChevronRight, CircleCheckBig, FileSearch, FlaskConical, Fingerprint, LayoutGrid, LogOut, Menu, Network, Plus, Search, ShieldCheck, Users, Waypoints, type LucideIcon } from 'lucide-react'
+import { useAuth } from '../../features/auth/AuthContext'
+import { Avatar, LoginForm } from '../../features/auth/LoginPage'
+import type { Approval, Identity, Runtime, Task } from '../../api/domain'
+import { useAction, useQuery, type Query } from '../../api/runtime'
+import { Brand, Button, Dialog, Empty, ErrorBox, Meta, QueryView, Status } from '../ui'
+import { Link, canInvestigate, go, has, isRunning, label, taskLink, useLocation } from '../navigation'
+import './shell.css'
 
-export type PageId = 'overview'|'investigations'|'highways'|'agents'|'evolution'|'approvals'|'governance'|'audit';
-export const pageNames: Record<PageId, string> = {
-  overview: 'Overview',
-  investigations: 'Investigations',
-  highways: 'Information Highways',
-  agents: 'Agents',
-  evolution: 'Evolution Lab',
-  approvals: 'Approvals',
-  governance: 'Governance',
-  audit: 'Audit Trail'
-};
+interface WorkspaceState {
+  tasks: Query<Task[]>
+  approvals: Query<Approval[]>
+  runtime: Query<Runtime>
+  refresh:()=>void
+  showRuntime:()=>void
+  switchAccount:()=>void
+}
+const Workspace=createContext<WorkspaceState|null>(null)
+export const useWorkspace=()=>useContext(Workspace)!
+type Popup='search'|'account'|'navigation'|'runtime'|'identity'
+interface Destination { id:string; name:string; group:string; icon:LucideIcon }
+const destinations:Destination[]=[
+  {id:'workbench',name:'Overview',group:'Workspace',icon:LayoutGrid},
+  {id:'tasks',name:'Investigations',group:'Workspace',icon:FileSearch},
+  {id:'highways',name:'Information Highways',group:'Intelligence',icon:Waypoints},
+  {id:'agents',name:'Agent Fleet',group:'Intelligence',icon:Users},
+  {id:'evolution',name:'Evolution Lab',group:'Intelligence',icon:FlaskConical},
+  {id:'approvals',name:'Approvals',group:'Authority',icon:CircleCheckBig},
+  {id:'governance',name:'Governance',group:'Authority',icon:ShieldCheck},
+  {id:'audit',name:'Audit Trail',group:'Authority',icon:BookOpenCheck},
+]
+const pagesFor=(user:Identity)=>destinations.filter(page=>page.id!=='evolution'||has(user,'runtime_admin'))
+export function RuntimeDetails({runtime}:{runtime:Runtime}) {
+  const model=runtime.model
+  return <div className="stack"><div className="row between"><h3>Runtime v{runtime.version}</h3><Status value={runtime.status}/></div>
+    <Meta items={[
+      ['Provider',label(model.provider)],['Model',<code>{model.model || 'Deterministic rules'}</code>],
+      ['Connection',<Status value={model.status}/>],['Model clearance',label(model.max_classification)],
+      ['Repository',runtime.repository],['File storage',label(runtime.storage)],['Graph version',runtime.graph_version],
+      ['Code sandbox',label(runtime.sandbox)],['Maintenance',label(runtime.maintenance)],
+    ]}/>
+    <p className="small-note">Model access is configured on the server. A hosted connection marked configured is checked when an investigation uses it.</p>
+  </div>
+}
 
-export function AppShell({ page, onNavigate, children, role, onRoleChange }: React.PropsWithChildren<{ page: PageId; onNavigate: (p: PageId) => void; role?: string; onRoleChange?: (r: string) => void }>) {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [mobileMenu, setMobileMenu] = useState(false);
-  const [search, setSearch] = useState('');
-  const [globalQuery, setGlobalQuery] = useState('');
-  const [notifications, setNotifications] = useState(false);
-  const [userMenu, setUserMenu] = useState(false);
-  const [help, setHelp] = useState(false);
-  const [tasksCount, setTasksCount] = useState<number | null>(null);
-  const [pendingApprovalsCount, setPendingApprovalsCount] = useState<number | null>(null);
-  const [recentTaskNotice, setRecentTaskNotice] = useState<string | null>(null);
-  const [notificationError, setNotificationError] = useState(false);
-  const [logoutError, setLogoutError] = useState<string | null>(null);
-
-  const { principal, allPrincipals, switchIdentity, logout } = useAuth();
-
-  useEffect(() => {
-    let isMounted = true;
-    Promise.all([
-      api.getApprovals().catch(() => null),
-      api.getRecentTasks().catch(() => null),
-    ]).then(([approvals, tasks]) => {
-      if (!isMounted) return;
-      if (approvals !== null) {
-        const pending = approvals.filter(a => a.status === 'PENDING').length;
-        setPendingApprovalsCount(pending);
-      } else {
-        setNotificationError(true);
-      }
-      if (tasks !== null) {
-        setTasksCount(tasks.length);
-        if (tasks.length > 0) {
-          const latest = tasks[0];
-          setRecentTaskNotice(`Latest investigation: ${latest.title || latest.task_id} (${latest.current_stage})`);
-        } else {
-          setRecentTaskNotice('No active investigations recorded in tenant.');
-        }
-      }
-    });
-    return () => { isMounted = false; };
-  }, [principal]);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setMobileMenu(false);
-        setUserMenu(false);
-        setNotifications(false);
-        setHelp(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
-
-  const nav = [
-    { group: 'Workspace', items: [{ id: 'overview' as PageId, label: 'Overview', icon: LayoutDashboard }, { id: 'investigations' as PageId, label: 'Investigations', icon: ListChecks, badge: tasksCount !== null && tasksCount > 0 ? String(tasksCount) : undefined }] },
-    { group: 'Intelligence', items: [{ id: 'highways' as PageId, label: 'Information Highways', icon: Network }, { id: 'agents' as PageId, label: 'Agents', icon: Workflow }] },
-    { group: 'Policy & Control', items: [{ id: 'approvals' as PageId, label: 'Approvals', icon: ShieldCheck, badge: pendingApprovalsCount !== null && pendingApprovalsCount > 0 ? String(pendingApprovalsCount) : undefined }, { id: 'governance' as PageId, label: 'Governance', icon: Users }, { id: 'evolution' as PageId, label: 'Evolution Lab', icon: GitBranch }] },
-    { group: 'Observability', items: [{ id: 'audit' as PageId, label: 'Audit Trail', icon: FileClock }] }
-  ];
-
-  const filtered = nav.map(g => ({ ...g, items: g.items.filter(i => i.label.toLowerCase().includes(search.toLowerCase())) })).filter(g => g.items.length);
-  const go = (id: PageId) => { onNavigate(id); setMobileMenu(false); };
-
-  const activeName = principal?.display_name || 'Authenticated User';
-  const activeRole = principal?.roles?.[0] ? (principal.roles[0].charAt(0).toUpperCase() + principal.roles[0].slice(1)) : (role || 'Operator');
-  const initials = activeName.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase() || 'LR';
-
-  return (
-    <div className={`app-shell ${sidebarOpen ? 'sidebar-open' : 'sidebar-collapsed'}`}>
-      <aside className="primary-rail">
-        <button className="rail-brand" aria-label="LARA home" onClick={() => go('overview')}>
-          <img src={laraMark} alt="LARA" />
-          <span className="brand-text">LARA</span>
-        </button>
-        <div className="rail-main">
-          <button className={`rail-item ${page === 'overview' ? 'active' : ''}`} onClick={() => go('overview')} title="Overview"><LayoutDashboard size={19} /><span>Home</span></button>
-          <button className={`rail-item ${['investigations', 'highways'].includes(page) ? 'active' : ''}`} onClick={() => go('investigations')} title="Workbench"><Activity size={19} /><span>Work</span></button>
-          <button className={`rail-item ${['agents', 'evolution'].includes(page) ? 'active' : ''}`} onClick={() => go('agents')} title="Intelligence"><Network size={19} /><span>Intel</span></button>
-          <button className={`rail-item ${['approvals', 'governance'].includes(page) ? 'active' : ''}`} onClick={() => go('approvals')} title="Governance"><ShieldCheck size={19} /><span>Govern</span></button>
-          <button className={`rail-item ${page === 'audit' ? 'active' : ''}`} onClick={() => go('audit')} title="Audit"><FileClock size={19} /><span>Audit</span></button>
-        </div>
-        <div className="rail-bottom">
-          <button className="rail-item" title="Settings"><Settings size={18} /><span>Settings</span></button>
-          <div className="rail-avatar" title={activeName}>{initials}</div>
-        </div>
-      </aside>
-
-      <aside className={`context-sidebar ${mobileMenu ? 'mobile-visible' : ''}`}>
-        <div className="sidebar-head">
-          <img src={laraWordmark} alt="LARA Agentic Runtime" />
-          <div className="sidebar-head-actions">
-            <IconButton label="Close navigation drawer" className="mobile-close-btn" onClick={() => setMobileMenu(false)}><X size={18} /></IconButton>
-            <IconButton label="Collapse navigation" className="desktop-collapse-btn" onClick={() => setSidebarOpen(false)}><Menu size={17} /></IconButton>
-          </div>
-        </div>
-        <div className="workspace-select">
-          <div className="workspace-mark">N</div>
-          <div><strong>North Plant</strong><small>Operations workspace</small></div>
-          <ChevronDown size={15} />
-        </div>
-        <div className="sidebar-search">
-          <Search size={15} />
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Filter navigation" aria-label="Filter navigation" />
-          {search && <button onClick={() => setSearch('')} aria-label="Clear navigation filter"><X size={13} /></button>}
-        </div>
-        <nav className="sidebar-nav" aria-label="Main navigation">
-          {filtered.map(group => (
-            <div className="nav-group" key={group.group}>
-              <div className="nav-group-title">{group.group}</div>
-              {group.items.map(item => (
-                <button key={item.id} className={`nav-link ${page === item.id ? 'active' : ''}`} onClick={() => go(item.id)}>
-                  <item.icon size={17} />
-                  <span>{item.label}</span>
-                  {item.badge && <b>{item.badge}</b>}
-                </button>
-              ))}
-            </div>
-          ))}
-          {filtered.length === 0 && <p className="nav-empty">No navigation matches</p>}
-        </nav>
-        <div className="sidebar-footer">
-          <div className="sidebar-footer-icon"><BookOpen size={16} /></div>
-          <div><strong>Runtime status</strong><small><span className="status-pulse" /> All systems operational</small></div>
-        </div>
-      </aside>
-
-      <main className="main-area">
-        <header className="workspace-header">
-          {!sidebarOpen && <IconButton label="Expand navigation" onClick={() => setSidebarOpen(true)}><Menu size={18} /></IconButton>}
-          <button className="mobile-menu-button" aria-label={mobileMenu ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileMenu} onClick={() => setMobileMenu(v => !v)}><Menu size={19} /></button>
-          <div className="global-search">
-            <Search size={17} />
-            <input
-              aria-label="Search LARA"
-              value={globalQuery}
-              onChange={e => setGlobalQuery(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter' && globalQuery.trim()) {
-                  const q = globalQuery.toLowerCase();
-                  go(q.includes('agent') ? 'agents' : q.includes('route') || q.includes('highway') ? 'highways' : q.includes('audit') || q.includes('trace') ? 'audit' : q.includes('approval') ? 'approvals' : 'investigations');
-                  setGlobalQuery('');
-                }
-              }}
-              placeholder="Search investigations, agents, evidence…"
-            />
-            <kbd>Enter</kbd>
-          </div>
-          <div className="header-actions">
-            <EnvironmentBadge />
-            <div className="header-pop-wrap">
-              <IconButton label="Help and documentation" onClick={() => setHelp(v => !v)}><CircleHelp size={18} /></IconButton>
-              {help && (
-                <div className="popover-menu">
-                  <strong>Need help?</strong>
-                  <p>Explore the LARA runtime guide and workflow documentation.</p>
-                  <button onClick={() => setHelp(false)}>Got it</button>
-                </div>
-              )}
-            </div>
-            <div className="header-pop-wrap">
-              <IconButton label="Notifications" active={notifications} onClick={() => setNotifications(v => !v)}><Bell size={18} /></IconButton>
-              {notifications && (
-                <div className="popover-menu notification-menu">
-                  <strong>Notifications</strong>
-                  {notificationError ? (
-                    <p className="text-secondary" style={{ fontSize: '12px', margin: '4px 0' }}>Notification service unavailable.</p>
-                  ) : (
-                    <>
-                      {pendingApprovalsCount !== null && pendingApprovalsCount > 0 ? (
-                        <p><span className="notification-dot" /> {pendingApprovalsCount} approval{pendingApprovalsCount > 1 ? 's' : ''} need attention</p>
-                      ) : (
-                        <p><span className="notification-dot muted" /> No pending approvals requiring review</p>
-                      )}
-                      {recentTaskNotice && (
-                        <p><span className="notification-dot muted" /> {recentTaskNotice}</p>
-                      )}
-                    </>
-                  )}
-                  <button onClick={() => { setNotifications(false); go('approvals'); }}>View approvals</button>
-                </div>
-              )}
-            </div>
-            <div className="header-pop-wrap">
-              <button
-                className="identity-button"
-                aria-label={api.isMockMode() ? `${activeName} (${activeRole}) - Switch demo principal` : `${activeName} (${activeRole}) - Account options`}
-                aria-haspopup="menu"
-                aria-expanded={userMenu}
-                onClick={() => setUserMenu(v => !v)}
-              >
-                <span className="identity-avatar" aria-hidden="true">{initials}</span>
-                <span className="identity-copy">
-                  <b>{activeName}</b>
-                  <small>{activeRole}</small>
-                </span>
-                <ChevronDown size={14} aria-hidden="true" />
-              </button>
-              {userMenu && (
-                <div className="popover-menu identity-menu" role="menu">
-                  <strong>Account Profile</strong>
-                  <div style={{ margin: '4px 0 10px', fontSize: '11px', color: '#55657B', lineHeight: '1.5' }}>
-                    <div><strong>ID:</strong> <code className="mono">{principal?.principal_id || 'unknown'}</code></div>
-                    <div><strong>Dept:</strong> {principal?.attributes?.department || 'Operations'}</div>
-                    <div><strong>Clearance:</strong> {principal?.attributes?.clearance || 'internal'}</div>
-                  </div>
-                  {api.isMockMode() && (
-                    <>
-                      <hr style={{ margin: '8px 0', border: 0, borderTop: '1px solid #E5EAF1' }} />
-                      <strong>Switch demo identity</strong>
-                      {allPrincipals.map(p => (
-                        <button
-                          key={p.principal_id}
-                          className={principal?.principal_id === p.principal_id ? 'current' : ''}
-                          onClick={async () => {
-                            await switchIdentity(p.principal_id);
-                            onRoleChange?.(p.roles[0]);
-                            setUserMenu(false);
-                          }}
-                        >
-                          {p.display_name}
-                          {principal?.principal_id === p.principal_id ? ' ✓' : ''}
-                        </button>
-                      ))}
-                      <hr style={{ margin: '8px 0', border: 0, borderTop: '1px solid #E5EAF1' }} />
-                    </>
-                  )}
-                  <button
-                    onClick={async () => {
-                      setLogoutError(null);
-                      try {
-                        await logout();
-                        setUserMenu(false);
-                      } catch (err) {
-                        setLogoutError(err instanceof Error ? err.message : 'Server logout failed. Session may remain active on server.');
-                      }
-                    }}
-                    style={{ color: '#D93025', fontWeight: 600, padding: '8px 4px' }}
-                  >
-                    Sign Out
-                  </button>
-                  {logoutError && (
-                    <div style={{ color: '#C5221F', fontSize: '11px', marginTop: '6px', lineHeight: '1.3' }}>
-                      {logoutError}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </header>
-        <div className="environment-line"><span /> STAGING RUNTIME <span className="line-separator">·</span> Project: lara-praneeth-stg-2026 <span className="line-separator">·</span> Firestore & Policy Engine Active</div>
-        <div className="page-content">{children}</div>
-        <footer className="app-footer"><span>© 2026 LARA Runtime</span><span>Workspace: demo-enterprise <i /> Runtime v1.0.0-staging</span></footer>
-      </main>
-      {mobileMenu && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileMenu(false)} />}
+function Navigation({section,close}:{section:string;close:()=>void}) {
+  const {user}=useAuth()
+  const {approvals,runtime,showRuntime}=useWorkspace()
+  const pending=approvals.data?.filter(a=>a.status==='PENDING').length || 0
+  const pages=pagesFor(user)
+  return <>
+    <Link className="rail-brand" href="/app/workbench" onClick={close} aria-label="LARA overview"><Brand/></Link>
+    <nav className="navigation" aria-label="Main">
+      {['Workspace','Intelligence','Authority'].map(group=><div key={group}>
+        <p className="caps">{group}</p>
+        {pages.filter(page=>page.group===group).map(({id,name,icon:Icon})=>
+          <Link href={'/app/'+id} key={id} aria-current={id===section?'page':undefined} onClick={close}>
+            <Icon size={18}/><span>{name}</span>{id==='approvals' && pending>0 && <span className="pending-dot" aria-label={pending+' pending'}>{pending}</span>}
+          </Link>)}
+      </div>)}
+    </nav>
+    <button className="rail-health" type="button" onClick={showRuntime}>
+      <Activity size={19}/><span><strong>Runtime</strong><small><i data-ready={runtime.data?.status==='ready'}/>{runtime.error?'Unavailable':runtime.data?label(runtime.data.status):'Connecting'}</small></span>
+      <ChevronRight size={16}/>
+    </button>
+    <div className="tenant"><Building2 size={16}/><span>{user.tenant_id}</span></div>
+  </>
+}
+function SearchPanel({onClose}:{onClose:()=>void}) {
+  const {user}=useAuth()
+  const {tasks}=useWorkspace()
+  const [term,setTerm]=useState('')
+  const [index,setIndex]=useState(0)
+  const list=useRef<HTMLDivElement>(null)
+  const pages=pagesFor(user).map(p=>({href:'/app/'+p.id, name:p.name, hint:p.group, icon:p.icon,extra:''}))
+  if(canInvestigate(user)) pages.unshift({href:'/app/tasks/new',name:'Start investigation',hint:'Create',icon:Plus,extra:''})
+  const result=[...pages,...(tasks.data??[]).map(t=>({href:taskLink(t.task_id),name:t.title,hint:label(t.status),icon:FileSearch,extra:[t.task_id,t.asset_id,t.trace_id,t.incident_id,t.owner_name].join(' ')}))]
+    .filter(x=>[x.name,x.hint,x.extra].join(' ').toLowerCase().includes(term.trim().toLowerCase())).slice(0,30)
+  function choose(href:string){onClose();go(href)}
+  function move(value:number) {
+    const next=(value+result.length)%result.length
+    setIndex(next)
+    list.current?.children[next]?.scrollIntoView({block:'nearest'})
+  }
+  return <Dialog title="Search workspace" onClose={onClose} className="search-modal">
+    <input aria-label="Search pages and investigations" placeholder="Find a page, asset, case or trace…" data-initial-focus value={term} onChange={e=>{setTerm(e.target.value);setIndex(0)}} onKeyDown={e=>{
+      if(!result.length) return
+      if(e.key==='Enter') { e.preventDefault();choose((result[index] || result[0]).href) }
+      if(e.key==='ArrowDown'||e.key==='ArrowUp') { e.preventDefault();move(index+(e.key==='ArrowDown'?1:-1)) }
+    }}/>
+    <div className="search-results" ref={list}>
+      {result.map(({href,name,icon:Icon,hint},i)=><button key={href} className={i===index?'selected':''} onClick={()=>choose(href)}><Icon size={18}/><span>{name}</span><small>{hint}</small><ArrowRight size={15}/></button>)}
+      {!result.length && <Empty title="No matches" icon={Search}>Try a page name or an investigation ID.</Empty>}
     </div>
-  );
+    <ErrorBox error={tasks.error} retry={tasks.reload}/>
+  </Dialog>
+}
+
+export function AppShell({children,location:route}:{children:ReactNode;location:ReturnType<typeof useLocation>}) {
+  const {user,signIn,signOut}=useAuth()
+  const tasks=useQuery<Task[]>('/tasks',{poll:rows=>rows.some(isRunning)?3000:30000})
+  const runtime=useQuery<Runtime>('/health/runtime',{poll:60000})
+  const approvals=useQuery<Approval[]>('/approvals',{poll:30000})
+  const [popup,setPopup]=useState<Popup>()
+  const title=destinations.find(p=>p.id===route.section)?.name ?? 'Page unavailable'
+  const logout=useAction()
+  const main=useRef<HTMLElement>(null)
+  const showRuntime=()=>setPopup('runtime')
+  const switchAccount=()=>setPopup('identity')
+  const close=()=>setPopup(undefined)
+  const refresh=()=>{ tasks.reload(); approvals.reload(); runtime.reload() }
+  useEffect(()=>{
+    const keys=(event:KeyboardEvent)=>{
+      if ((event.ctrlKey||event.metaKey) && event.key.toLowerCase()==='k' && !document.querySelector('dialog[open]:not(.search-modal)')) {
+        event.preventDefault()
+        setPopup(open=>open==='search'?undefined:'search')
+      }
+    }
+    window.addEventListener('keydown',keys)
+    return ()=>window.removeEventListener('keydown',keys)
+  },[])
+  useEffect(()=>{
+    document.title=title+' · LARA'
+    close()
+    main.current?.focus({preventScroll:true})
+    window.scrollTo({top:0})
+  },[route.section,route.id,title])
+  return <Workspace.Provider value={{tasks,runtime,approvals,refresh,showRuntime,switchAccount}}>
+    <a href="#content" className="skip">Skip to workspace</a>
+    <aside className="rail"><Navigation section={route.section} close={close}/></aside>
+    <div className="workspace">
+      <header className="topbar">
+        <button type="button" aria-label="Open navigation" className="icon-btn mobile-menu" onClick={()=>setPopup('navigation')}><Menu size={22}/></button>
+        <Link href="/app/workbench" className="compact-brand"><Brand/></Link>
+        <div className="location"><Network size={17}/> <span>Workbench</span><ChevronRight size={14}/><strong>{title}</strong></div>
+        <div className="tools">
+          {user.synthetic && <span className="demo-label">Synthetic demo</span>}
+          <button className="search-trigger" aria-label="Search workspace" onClick={()=>setPopup('search')}><Search size={17}/><span>Search</span><kbd>⌘ K</kbd></button>
+          <button type="button" className="account" aria-label={'Account · '+user.display_name} onClick={()=>setPopup('account')}>
+            <Avatar user={user}/><span><strong>{user.display_name}</strong><small>{label(user.roles[0])}</small></span><ChevronDown size={16}/>
+          </button>
+        </div>
+      </header>
+      <main className="content" id="content" ref={main} tabIndex={-1}>{children}</main>
+    </div>
+    {popup==='navigation' && <Dialog title="Menu" onClose={close} className="drawer"><Navigation section={route.section} close={close}/></Dialog>}
+    {popup==='runtime' && <Dialog title="Runtime details" onClose={close}>
+      <QueryView query={runtime}>{value=><RuntimeDetails runtime={value}/>}</QueryView>
+      <Button kind="muted" onClick={runtime.reload}>Refresh status</Button>
+    </Dialog>}
+    {popup==='search' && <SearchPanel onClose={close}/>}
+    {popup==='identity' && <Dialog title="Switch identity" onClose={close}><LoginForm current={user} onSuccess={signIn}/></Dialog>}
+    {popup==='account' && <Dialog title="Your account" onClose={close}>
+      <div className="row"><Avatar user={user}/><div><h3>{user.display_name}</h3><code>{user.principal_id}</code></div></div>
+      <Meta items={[['Workspace',user.tenant_id],['Role',user.roles.map(label).join(', ')],['Department',label(user.attributes.department)],['Project',user.attributes.project],['Clearance',label(user.attributes.clearance)]]}/>
+      <ErrorBox error={logout.error}/>
+      <div className="actions">{user.synthetic && <Button kind="muted" onClick={switchAccount}><Fingerprint size={17}/>Switch identity</Button>}<Button busy={logout.busy} kind="ink" onClick={()=>void logout.run(signOut)}><LogOut size={17}/>Sign out</Button></div>
+    </Dialog>}
+  </Workspace.Provider>
 }
