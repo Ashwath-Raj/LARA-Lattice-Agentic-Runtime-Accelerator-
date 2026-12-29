@@ -66,6 +66,11 @@ jobs:
           # grace period, then let the CI completion handle a still-open PR.
           for attempt in {1..20}; do
             pr=$(gh api "$repo/pulls/$number")
+            if jq -e '.user.login == "github-actions[bot]" and
+              (.head.ref | startswith("release/lara-v"))' <<< "$pr" >/dev/null; then
+              echo "The release workflow handles its own version merge."
+              exit 0
+            fi
             if ! jq -e '.base.ref == "main" and .head.sha == env.HEAD_SHA and
               .head.repo.id == .base.repo.id and .draft == false' <<< "$pr" >/dev/null; then
               echo "PR #$number no longer matches this ready head."

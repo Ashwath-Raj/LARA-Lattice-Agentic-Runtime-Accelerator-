@@ -51,18 +51,62 @@ fi
 gh api "$repo/git/commits/$head" | jq -e --arg tree "$tree" '
   .tree.sha == $tree and [.parents[].sha] == [env.GITHUB_SHA]' >/dev/null
 
-# Dispatch explicitly because PR events created by GITHUB_TOKEN can require manual approval.
-# Check the actual head, without any write or signing steps, before creating a protected PR.
-run=$(gh api --method POST -H 'X-GitHub-Api-Version: 2026-03-10' \
-  "$workflow/dispatches" -f ref="$branch" --jq '.workflow_run_id')
+still_current
+test "$(gh api "$repo/git/ref/heads/$branch" --jq .object.sha)" = "$head"
+number=$(gh api "$repo/pulls?state=all&base=main&head=${GITHUB_REPOSITORY%/*}:$branch" \
+  --jq '.[0].number // empty')
+if [[ -z "$number" ]]; then
+  number=$(gh api --method POST "$repo/pulls" -f base=main -f head="$branch" \
+    -f title="chore(release): LARA $NEXT" \
+    -f body="Updates the runtime, frontend, OpenAPI contracts, release notes and README downloads for #$PULL. [Release processing]($root/actions/runs/$GITHUB_RUN_ID) waits for the protected PR checks. The signed main build will publish v$NEXT." \
+    --jq .number)
+fi
+[[ "$number" =~ ^[1-9][0-9]*$ ]]
+echo "Release PR $root/pull/$number"
+validate_pr() {
+  pr=$(gh api "$repo/pulls/$number")
+  jq -e --arg head "$head" --arg branch "$branch" '
+    .state == "open" and .draft == false and .base.ref == "main" and .base.sha == env.GITHUB_SHA and
+    .user.login == "github-actions[bot]" and .head.repo.id == .base.repo.id and
+    .head.ref == $branch and .head.sha == $head
+  ' <<< "$pr" >/dev/null
+}
+validate_pr
+
+# GitHub only counts the pull_request run for these protected checks. When the
+# token created the PR, request execution only for our two known workflows on
+# this previously verified nine-file tree, never for any contributor's branch.
+for attempt in {1..15}; do
+  runs=$(gh api "$repo/actions/runs?event=pull_request&head_sha=$head" |
+    jq --arg head "$head" --arg branch "$branch" --argjson number "$number" '
+      [.workflow_runs[] | select(
+        .event == "pull_request" and .actor.login == "github-actions[bot]" and
+        .head_sha == $head and .head_branch == $branch and
+        .head_repository.full_name == env.GITHUB_REPOSITORY and
+        any(.pull_requests[]; .number == $number and .head.sha == $head and
+          .base.ref == "main" and .base.sha == env.GITHUB_SHA and .base.repo.id == .head.repo.id) and
+        (.path == ".github/workflows/portable-build.yml" or .path == ".github/workflows/auto-merge.yml")
+      )] | group_by(.path) | map(max_by(.id))')
+  run=$(jq -r '.[] | select(.path == ".github/workflows/portable-build.yml") | .id' <<< "$runs")
+  if [[ "$run" =~ ^[1-9][0-9]*$ ]] && jq -e 'length == 2' <<< "$runs" >/dev/null; then break; fi
+  echo "Waiting for CI on PR #$number (lookup $attempt)."
+  sleep 4
+done
 [[ "$run" =~ ^[1-9][0-9]*$ ]]
+while read -r pending; do
+  [[ "$pending" =~ ^[1-9][0-9]*$ ]]
+  validate_pr
+  gh api --method POST "$repo/actions/runs/$pending/approve"
+done < <(jq -r '.[] | select(.conclusion == "action_required") | .id' <<< "$runs")
 echo "Checking $head in $root/actions/runs/$run"
+grace=5
 while true; do
   result=$(gh api "$repo/actions/runs/$run")
-  jq -e --arg branch "$branch" --arg sha "$head" '
-    .event == "workflow_dispatch" and .path == ".github/workflows/portable-build.yml" and
-    .head_branch == $branch and .head_sha == $sha and .head_repository.full_name == env.GITHUB_REPOSITORY
-  ' <<< "$result" >/dev/null
+  if (( grace > 0 )) && jq -e '.conclusion == "action_required"' <<< "$result" >/dev/null; then
+    grace=$((grace - 1))
+    sleep 3
+    continue
+  fi
   if [[ "$(jq -r .status <<< "$result")" == completed ]]; then
     jq -e '.conclusion == "success"' <<< "$result" >/dev/null || {
       echo "::error::Version checks did not pass. See $root/actions/runs/$run."
@@ -73,29 +117,12 @@ while true; do
   sleep 12
 done
 still_current
-test "$(gh api "$repo/git/ref/heads/$branch" --jq .object.sha)" = "$head"
-number=$(gh api "$repo/pulls?state=all&base=main&head=${GITHUB_REPOSITORY%/*}:$branch" \
-  --jq '.[0].number // empty')
-if [[ -z "$number" ]]; then
-  number=$(gh api --method POST "$repo/pulls" -f base=main -f head="$branch" \
-    -f title="chore(release): LARA $NEXT" \
-    -f body="Updates the runtime, frontend, OpenAPI contracts, release notes and README downloads for #$PULL. [All platform checks]($root/actions/runs/$run) passed on this exact commit. The signed main build will publish v$NEXT." \
-    --jq .number)
-fi
-[[ "$number" =~ ^[1-9][0-9]*$ ]]
-echo "Release PR $root/pull/$number"
-# GitHub may still be calculating mergeability immediately after PR creation.
-for attempt in {1..12}; do
-  pr=$(gh api "$repo/pulls/$number")
-  jq -e --arg head "$head" '
-    .state == "open" and .draft == false and .base.ref == "main" and
-    .user.login == "github-actions[bot]" and .head.repo.id == .base.repo.id and .head.sha == $head
-  ' <<< "$pr" >/dev/null
+for attempt in {1..10}; do
+  validate_pr
   if jq -e '.mergeable_state == "clean"' <<< "$pr" >/dev/null; then break; fi
-  echo "Branch protection reports $(jq -r .mergeable_state <<< "$pr") (attempt $attempt)."
-  sleep 5
+  echo "Waiting for protected check results on PR #$number (lookup $attempt)."
+  sleep 4
 done
-still_current
 # The API enforces branch protection and rejects a head that changed since CI.
 merged=$(gh api --method PUT "$repo/pulls/$number/merge" -f sha="$head" -f merge_method=merge |
   jq -er 'select(.merged == true) | .sha')

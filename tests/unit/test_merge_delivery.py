@@ -55,7 +55,7 @@ gh() {
     *) echo "Unexpected request $*" >&2; exit 1 ;;
   esac
 }
-MATCH=$(jq -n '{number:8,head:{sha:env.HEAD_SHA,repo:{id:1}},base:{ref:"main",repo:{id:1}},
+MATCH=$(jq -n '{number:8,head:{ref:"dev/demo",sha:env.HEAD_SHA,repo:{id:1}},base:{ref:"main",repo:{id:1}},
   draft:false,state:"closed",merged:true,merged_by:{login:"github-actions[bot]"},merge_commit_sha:env.MERGE}')
 """
 
