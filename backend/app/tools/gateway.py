@@ -4,15 +4,20 @@ from typing import Dict, Any, List, Optional
 from backend.app.core.config import settings
 from backend.app.core.errors import PolicyDeniedError, ValidationError, SandboxError, NotFoundError
 from backend.app.domain.models import Principal, PolicyDecisionEnum
-from backend.app.services.policy import PolicyEngine
+from backend.app.services.policy import PolicyEngine, entitled
+from backend.app.services.access import require_task, can_read_work
+from backend.app.repositories.base import get_repository
+from backend.app.services.workflow import RUNNING, expired
+from backend.app.core.errors import ConflictError
 from backend.app.services.audit import AuditService
 from backend.app.adapters.goboxd import GoboxdClient
+
 
 class ToolGateway:
     """Central governed gateway for all tool and sandbox execution."""
 
     def __init__(self, repo=None, policy_engine=None, audit_service=None, goboxd_client=None):
-        self.repo = repo
+        self.repo = repo or get_repository()
         self.policy = policy_engine or PolicyEngine(self.repo)
         self.audit = audit_service or AuditService(self.repo)
         self.goboxd = goboxd_client or GoboxdClient()
@@ -27,17 +32,17 @@ class ToolGateway:
         artifact_filename: Optional[str] = None,
         flags: Optional[List[str]] = None,
         tests: Optional[List[Dict[str, str]]] = None,
-        context: Optional[Dict[str, Any]] = None
+        context: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         context = context or {}
         # 1. Check administrative kill switch
         if settings.GOBOXD_KILL_SWITCH:
-            raise PolicyDeniedError("Sandbox execution is currently disabled via administrative kill-switch", code="KILL_SWITCH_ACTIVE")
+            raise PolicyDeniedError(
+                "Sandbox execution is currently disabled via administrative kill-switch",
+                code="KILL_SWITCH_ACTIVE",
+            )
 
         # 2. Verify Task Ownership and Delegation Scope
-        if not self.repo:
-            from backend.app.repositories.base import get_repository
-            self.repo = get_repository()
 
         task = self.repo.get("tasks", task_id)
         if not task:
@@ -46,16 +51,23 @@ class ToolGateway:
         if task.get("tenant_id") != principal.tenant_id:
             raise PolicyDeniedError("Cross-tenant sandbox execution is forbidden")
 
-        if task.get("created_by") != principal.principal_id and "runtime_admin" not in principal.roles:
-            raise PolicyDeniedError("Sandbox execution can only be initiated by the task creator or runtime administrator")
+        if (
+            task.get("created_by") != principal.principal_id
+            and "runtime_admin" not in principal.roles
+        ):
+            raise PolicyDeniedError(
+                "Sandbox execution can only be initiated by the task creator or runtime administrator"
+            )
 
+        if task.get("status") not in RUNNING or expired(task["deadline"]):
+            raise PolicyDeniedError("A current task envelope is required")
         # 3. Policy Authorization
         decision = self.policy.evaluate(
             principal=principal,
             action="sandbox.execute",
             resource_id="tool:goboxd-sandbox",
             purpose="task_code_execution",
-            context={"task_id": task_id}
+            context={"task_id": task_id},
         )
         if decision.decision != PolicyDecisionEnum.ALLOW:
             self.audit.record_event(
@@ -65,13 +77,15 @@ class ToolGateway:
                 action="sandbox.execute",
                 policy_decision=decision.decision.value,
                 reason_code=decision.reason_code,
-                details={"language": language}
+                details={"language": language},
             )
             raise PolicyDeniedError(f"Sandbox execution denied: {decision.reason_code}")
 
         # 4. Input Validation against strictly enforced security boundaries
         if language not in settings.SANDBOX_ALLOWED_LANGUAGES:
-            raise ValidationError(f"Language '{language}' is not in allowed sandbox languages: {settings.SANDBOX_ALLOWED_LANGUAGES}")
+            raise ValidationError(
+                f"Language '{language}' is not in allowed sandbox languages: {settings.SANDBOX_ALLOWED_LANGUAGES}"
+            )
 
         if len(source.encode("utf-8")) > 65536:  # 64 KB limit
             raise ValidationError("Source code exceeds maximum permitted size of 64 KB")
@@ -85,9 +99,13 @@ class ToolGateway:
                 raise ValidationError(f"Test case {idx} must be an object")
             stdin_val = t.get("stdin", "")
             if len(stdin_val.encode("utf-8")) > 32768:  # 32 KB limit
-                raise ValidationError(f"Test case {idx} stdin exceeds maximum allowed size of 32 KB")
+                raise ValidationError(
+                    f"Test case {idx} stdin exceeds maximum allowed size of 32 KB"
+                )
             if len(t.get("expected_stdout", "").encode("utf-8")) > 32768:
-                raise ValidationError(f"Test case {idx} expected_stdout exceeds maximum allowed size of 32 KB")
+                raise ValidationError(
+                    f"Test case {idx} expected_stdout exceeds maximum allowed size of 32 KB"
+                )
 
         # Filename security validations matching upstream goboxd invariants
         def validate_filename(fn: Optional[str]):
@@ -96,7 +114,9 @@ class ToolGateway:
             if len(fn) > 128:
                 raise ValidationError("Filename exceeds 128 character limit")
             if fn.startswith("."):
-                raise ValidationError("Filename cannot start with a dot (hidden files / traversal prohibited)")
+                raise ValidationError(
+                    "Filename cannot start with a dot (hidden files / traversal prohibited)"
+                )
             if "/" in fn or "\\" in fn:
                 raise ValidationError("Filename cannot contain path separators")
             for ch in fn:
@@ -110,18 +130,16 @@ class ToolGateway:
         flags = flags or []
         allowed_flag_prefixes = ["-O0", "-O1", "-O2", "-O3", "-Wall", "-Wextra", "-std="]
         for f in flags:
-            if not any(f == p or (p.endswith("=") and f.startswith(p)) for p in allowed_flag_prefixes):
+            if not any(
+                f == p or (p.endswith("=") and f.startswith(p)) for p in allowed_flag_prefixes
+            ):
                 raise ValidationError(f"Compiler flag '{f}' is not in allowlist")
 
         # Compute content hash
         content_hash = f"sha256:{hashlib.sha256(source.encode('utf-8')).hexdigest()}"
 
         # 5. Construct server-side validated payload for goboxd
-        payload: Dict[str, Any] = {
-            "language": language,
-            "source": source,
-            "tests": tests
-        }
+        payload: Dict[str, Any] = {"language": language, "source": source, "tests": tests}
         if source_filename:
             payload["source_filename"] = source_filename
         if artifact_filename:
@@ -132,28 +150,47 @@ class ToolGateway:
             "limits": {
                 "wall_time_s": min(settings.SANDBOX_MAX_WALL_TIME_S, 5),
                 "memory_kb": min(settings.SANDBOX_MAX_MEMORY_KB, 524288),
-                "max_processes": min(settings.SANDBOX_MAX_PROCESSES, 64)
+                "max_processes": min(settings.SANDBOX_MAX_PROCESSES, 64),
             }
         }
 
         if flags:
             payload["build"] = {
                 "flags": flags,
-                "limits": {
-                    "wall_time_s": 10,
-                    "memory_kb": 1048576,
-                    "max_processes": 100
-                }
+                "limits": {"wall_time_s": 10, "memory_kb": 1048576, "max_processes": 100},
             }
 
         # 5. Execute via adapter with timing and error handling
         start_time = time.time()
-        result = await self.goboxd.execute_run(payload)
+        self.audit.record_event(
+            "SANDBOX_REQUESTED",
+            principal.principal_id,
+            task_id=task_id,
+            trace_id=task["trace_id"],
+            tenant_id=principal.tenant_id,
+            action="sandbox.execute",
+            policy_decision="ALLOW",
+            details={"language": language, "content_hash": content_hash},
+        )
+        try:
+            result = await self.goboxd.execute_run(payload)
+        except SandboxError:
+            self.audit.record_event(
+                "SANDBOX_FAILED",
+                principal.principal_id,
+                task_id=task_id,
+                trace_id=task["trace_id"],
+                tenant_id=principal.tenant_id,
+                action="sandbox.execute",
+            )
+            raise
         duration_ms = int((time.time() - start_time) * 1000)
 
         # 6. Audit recording
         self.audit.record_event(
             event_type="SANDBOX_EXECUTION_COMPLETED",
+            trace_id=task["trace_id"],
+            tenant_id=principal.tenant_id,
             principal_id=principal.principal_id,
             task_id=task_id,
             action="sandbox.execute",
@@ -164,8 +201,8 @@ class ToolGateway:
                 "language": language,
                 "content_hash": content_hash,
                 "duration_ms": duration_ms,
-                "status": result.get("status")
-            }
+                "status": result.get("status"),
+            },
         )
 
         return {
@@ -173,15 +210,25 @@ class ToolGateway:
             "build": result.get("build"),
             "tests": result.get("tests", []),
             "content_hash": content_hash,
-            "execution_time_ms": duration_ms
+            "execution_time_ms": duration_ms,
         }
 
-    def execute_calculator(self, principal: Principal, task_id: str, expression: str) -> Dict[str, Any]:
+    def execute_calculator(
+        self, principal: Principal, task_id: str, expression: str, *, task=None, scope=None
+    ) -> Dict[str, Any]:
         """Safe bounded arithmetic calculator using AST parsing and tree evaluation.
         Allows only numeric constants and basic binary/unary arithmetic operators (+, -, *, /).
         Rejects calls, variables, attributes, imports, and expressions > 200 chars.
         """
-        decision = self.policy.evaluate(principal, "tool.calculate", "tool:calculator-safe", "calculation")
+        if not isinstance(expression, str):
+            raise ValidationError("Expected an arithmetic expression")
+        decision = self.policy.evaluate(
+            principal,
+            "tool.calculate",
+            "tool:calculator-safe",
+            task["purpose"] if task else "calculation",
+            {"task_id": task_id, "delegation": scope},
+        )
         if decision.decision != PolicyDecisionEnum.ALLOW:
             raise PolicyDeniedError("Policy denied calculator access")
 
@@ -209,7 +256,7 @@ class ToolGateway:
             if isinstance(node, ast.Expression):
                 return eval_node(node.body)
             elif isinstance(node, ast.Constant):
-                if isinstance(node.value, (int, float)):
+                if type(node.value) in (int, float):
                     return node.value
                 raise ValidationError("Only numeric constants are allowed in calculation")
             elif isinstance(node, ast.BinOp):
@@ -230,7 +277,26 @@ class ToolGateway:
             else:
                 raise ValidationError(f"Disallowed AST element: {type(node).__name__}")
 
-        res = eval_node(tree)
+        import math
+
+        try:
+            res = eval_node(tree)
+            if not math.isfinite(res) or abs(res) > 1e100:
+                raise OverflowError()
+        except (OverflowError, RecursionError):
+            raise ValidationError("The arithmetic result is outside supported limits") from None
+        if task:
+            self.audit.record_event(
+                "TOOL_EXECUTED",
+                principal.principal_id,
+                task_id=task_id,
+                trace_id=task["trace_id"],
+                tenant_id=principal.tenant_id,
+                action="tool.calculate",
+                resource_id="tool:calculator-safe",
+                policy_decision=decision.decision,
+                details={"decision_id": decision.decision_id, "result": res},
+            )
         return {"expression": expression, "result": res, "status": "SUCCESS"}
 
     def list_tools(self, principal: Optional[Principal] = None) -> List[Dict[str, Any]]:
@@ -244,17 +310,17 @@ class ToolGateway:
                 "execution_mode": "IN_PROCESS",
                 "requires_approval": False,
                 "input_schema": {"expression": "string"},
-                "action": "tool.calculate"
+                "action": "tool.calculate",
             },
             {
                 "tool_id": "tool:goboxd-sandbox",
                 "name": "goboxd Linux Isolation Sandbox",
-                "description": "Secure multi-tenant code execution in isolated nsjail/cgroup v2 sandbox.",
+                "description": "Optional separate goboxd host. Execution requires an active task and enabled sandbox.",
                 "risk_level": "HIGH",
                 "execution_mode": "REMOTE_SANDBOX",
                 "requires_approval": False,
                 "input_schema": {"language": "string", "source": "string", "tests": "array"},
-                "action": "sandbox.execute"
+                "action": "sandbox.execute",
             },
             {
                 "tool_id": "tool:maintenance-request",
@@ -263,8 +329,8 @@ class ToolGateway:
                 "risk_level": "CONSEQUENTIAL",
                 "execution_mode": "SIMULATED_CONNECTOR",
                 "requires_approval": True,
-                "input_schema": {"asset_id": "string", "reason": "string", "urgency": "string"},
-                "action": "maintenance_request.create_simulated"
+                "input_schema": {"task_id": "verified task with pending approval"},
+                "action": "maintenance_request.create_simulated",
             },
             {
                 "tool_id": "source.read_authorized",
@@ -274,7 +340,7 @@ class ToolGateway:
                 "execution_mode": "IN_PROCESS",
                 "requires_approval": False,
                 "input_schema": {"query": "string"},
-                "action": "source.read"
+                "action": "source.read",
             },
             {
                 "tool_id": "tool:equipment-control",
@@ -284,108 +350,162 @@ class ToolGateway:
                 "execution_mode": "DISALLOWED",
                 "requires_approval": False,
                 "input_schema": {},
-                "action": "equipment.control"
-            }
+                "action": "equipment.control",
+            },
         ]
-        if principal:
-            # Filter tools that principal is authorized to see/use
-            return [t for t in tools if self.policy.evaluate(principal, t["action"], t["tool_id"], "inspection").decision != PolicyDecisionEnum.DENY or t["requires_approval"]]
-        return tools
+        if not principal:
+            return tools
+        return [
+            t
+            for t in tools
+            if (t["action"] == "source.read" and entitled(principal, "task.create"))
+            or (
+                t["action"] == "sandbox.execute"
+                and not settings.GOBOXD_KILL_SWITCH
+                and entitled(principal, "sandbox.execute")
+            )
+            or self.policy.evaluate(
+                principal, t["action"], t["tool_id"], "incident_investigation"
+            ).decision
+            != "DENY"
+        ]
+
+    def request_maintenance(self, task, principal, package):
+        from datetime import datetime, timezone, timedelta
+        from uuid import uuid4
+        from backend.app.services.retrieval import fingerprint
+
+        decision = self.policy.evaluate(
+            principal,
+            "maintenance_request.create_simulated",
+            "tool:maintenance-request",
+            task["purpose"],
+        )
+        if (
+            decision.decision != "REQUIRE_APPROVAL"
+            or task["status"] != "VERIFYING"
+            or not task["request_maintenance"]
+            or principal.principal_id != task["created_by"]
+            or not package.get("evidence_ids")
+            or package.get("verification_status") != "PASSED"
+        ):
+            raise PolicyDeniedError("The draft is not eligible for supervisor review")
+        now = datetime.now(timezone.utc)
+        return {
+            "approval_id": f"appr_{uuid4().hex[:16]}",
+            "task_id": task["task_id"],
+            "tenant_id": principal.tenant_id,
+            "project": task["project"],
+            "department": task["department"],
+            "requested_by": task["created_by"],
+            "action": "maintenance_request.create_simulated",
+            "asset_id": package["asset_id"],
+            "risk": "CONSEQUENTIAL",
+            "is_simulated": True,
+            "package_hash": fingerprint(package),
+            "status": "PENDING",
+            "created_at": now.isoformat(),
+            "expires_at": (now + timedelta(seconds=settings.APPROVAL_TTL_SECONDS)).isoformat(),
+            "policy_id": decision.policy_id,
+            "reason_code": decision.reason_code,
+            "decision_id": decision.decision_id,
+        }
+
+    def simulated_submission(self, task, approval, supervisor, reason):
+        """Called by the approval transaction only. The caller atomically stores the receipt."""
+        from backend.app.services.retrieval import fingerprint
+        from backend.app.services.audit import now_iso
+
+        decision = self.policy.evaluate(
+            supervisor,
+            "maintenance_request.create_simulated",
+            "tool:maintenance-request",
+            "approval",
+            {**approval, "approved": True},
+        )
+        draft = task["result"]["work_package"]
+        if (
+            decision.decision != "ALLOW"
+            or approval["status"] != "PENDING"
+            or expired(approval["expires_at"])
+            or task["status"] != "AWAITING_APPROVAL"
+            or task["result"]["approval_id"] != approval["approval_id"]
+            or task["tenant_id"] != supervisor.tenant_id
+            or task["task_id"] != approval["task_id"]
+            or task["created_by"] != approval["requested_by"]
+            or task["result"]["verification"]["verification_status"] != "PASSED"
+            or fingerprint(draft) != approval["package_hash"]
+        ):
+            raise PolicyDeniedError(
+                "The reviewed work package is no longer eligible for submission"
+            )
+        return {
+            "request_id": "sim_" + approval["approval_id"][5:],
+            "tenant_id": supervisor.tenant_id,
+            "task_id": task["task_id"],
+            "trace_id": task["trace_id"],
+            "status": "SIMULATED_SUCCESS",
+            "label": "SIMULATED",
+            "asset_id": draft["asset_id"],
+            "approval_id": approval["approval_id"],
+            "approved_by": supervisor.principal_id,
+            "reason": reason,
+            "executed_at": now_iso(),
+            "package_hash": approval["package_hash"],
+            "policy_decision_id": decision.decision_id,
+        }
 
     async def execute_tool(
-        self,
-        tool_id: str,
-        arguments: Optional[Dict[str, Any]] = None,
-        principal: Optional[Principal] = None,
-        task_id: Optional[str] = "task_governed",
-        parameters: Optional[Dict[str, Any]] = None
-    ) -> Dict[str, Any]:
-        """Central governed execution route for tools, enforcing invocation-time RBAC/ABAC."""
-        start_time = time.time()
-        arguments = arguments if arguments is not None else (parameters or {})
-        task_id = task_id or "task_governed"
-
-
-        if tool_id == "tool:equipment-control" or tool_id == "equipment.control":
+        self, tool_id, arguments=None, principal=None, task_id=None, parameters=None
+    ):
+        """Browser parameters never convey approval, identity or an execution grant."""
+        args = arguments if arguments is not None else (parameters or {})
+        if not principal:
+            raise PolicyDeniedError()
+        if tool_id in {"tool:equipment-control", "equipment.control"}:
+            self.audit.record_event(
+                "TOOL_DENIED",
+                principal.principal_id,
+                tenant_id=principal.tenant_id,
+                action="equipment.control",
+                policy_decision="DENY",
+                reason_code="PHYSICAL_ACTUATION_UNSUPPORTED",
+            )
             raise PolicyDeniedError(
-                "Constitutional prohibition: physical actuation/equipment control is unsupported and strictly denied",
-                code="CONSTITUTIONAL_PROHIBITION"
+                "Physical equipment control is unsupported", "CONSTITUTIONAL_PROHIBITION"
             )
-
-        if tool_id in ["tool:calculator-safe", "calculator.safe"]:
-            expr = arguments.get("expression", "")
-            return self.execute_calculator(principal, task_id, expr)
-
-        elif tool_id in ["tool:goboxd-sandbox", "sandbox.execute"]:
-            return await self.execute_sandbox(
-                principal=principal,
-                task_id=task_id,
-                language=arguments.get("language", "go"),
-                source=arguments.get("source", ""),
-                source_filename=arguments.get("source_filename"),
-                artifact_filename=arguments.get("artifact_filename"),
-                flags=arguments.get("flags"),
-                tests=arguments.get("tests")
+        if not task_id:
+            raise ValidationError("A task ID is required")
+        task = require_task(self.repo, principal, task_id)
+        if task["created_by"] != principal.principal_id or not can_read_work(principal, task):
+            raise PolicyDeniedError("Tool access is limited to the task owner")
+        if tool_id in {"tool:maintenance-request", "maintenance_request.create_simulated"}:
+            if args or task["status"] != "AWAITING_APPROVAL":
+                raise PolicyDeniedError("Only a verified draft can enter the approval queue")
+            return {"status": "REQUIRE_APPROVAL", "approval_id": task["result"]["approval_id"]}
+        if task["status"] not in RUNNING or expired(task["deadline"]) or not task.get("route"):
+            raise ConflictError("No active task delegation")
+        if tool_id in {"tool:calculator-safe", "calculator.safe"}:
+            if "tool:calculator-safe" not in task["route"]["permitted_tools"]:
+                raise PolicyDeniedError()
+            return self.execute_calculator(
+                principal, task_id, args.get("expression", ""), task=task
             )
-
-        elif tool_id in ["tool:maintenance-request", "maintenance_request.create_simulated"]:
-            import uuid
-            from datetime import datetime, timezone
-            # Check policy for maintenance request
-            decision = self.policy.evaluate(
-                principal=principal,
-                action="maintenance_request.create_simulated",
-                resource_id="tool:maintenance-request",
-                purpose="maintenance_drafting",
-                context=arguments
-            )
-
-            now = datetime.now(timezone.utc).isoformat()
-            if decision.decision == PolicyDecisionEnum.REQUIRE_APPROVAL:
-                approval_id = f"appr_{uuid.uuid4().hex[:10]}"
-                if not self.repo:
-                    from backend.app.repositories.base import get_repository
-                    self.repo = get_repository()
-                self.repo.set("approvals", approval_id, {
-                    "approval_id": approval_id,
-                    "task_id": task_id,
-                    "tenant_id": principal.tenant_id,
-                    "action": "maintenance_request.execute",
-                    "requested_by": principal.principal_id,
-                    "status": "PENDING",
-                    "created_at": now,
-                    "details": arguments
-                })
-                self.audit.record_event(
-                    event_type="APPROVAL_REQUESTED",
-                    principal_id=principal.principal_id,
-                    task_id=task_id,
-                    action="maintenance_request.create_simulated",
-                    policy_decision="REQUIRE_APPROVAL",
-                    reason_code="HIGH_RISK_ACTION_REQUIRES_SUPERVISOR_APPROVAL",
-                    details={"approval_id": approval_id, "arguments": arguments}
-                )
-                return {
-                    "status": "REQUIRE_APPROVAL",
-                    "approval_id": approval_id,
-                    "message": "Action requires Supervisor approval prior to execution."
-                }
-            elif decision.decision == PolicyDecisionEnum.ALLOW:
-                return {
-                    "status": "SIMULATED_SUCCESS",
-                    "label": "SIMULATED",
-                    "action": "maintenance_request.create_simulated",
-                    "executed_at": now,
-                    "details": arguments
-                }
-            else:
-                raise PolicyDeniedError(f"Tool execution denied: {decision.reason_code}")
-
-        elif tool_id == "source.read_authorized":
+        if tool_id == "source.read_authorized":
             from backend.app.services.highways import HighwayResolver
-            highways = HighwayResolver(self.repo, self.policy)
-            query = arguments.get("query", "")
-            return highways.retrieve_evidence(query=query, principal=principal, task_id=task_id).model_dump()
+            from backend.app.services.planning import WorkPlan
 
-        else:
-            raise NotFoundError(f"Tool '{tool_id}' is not recognized in the tool registry")
+            return (
+                HighwayResolver(self.repo, self.policy)
+                .retrieve_evidence(
+                    task["prompt"],
+                    principal,
+                    task_id=task_id,
+                    trace_id=task["trace_id"],
+                    route=task["route"],
+                    plan=WorkPlan.model_validate(task["plan"]),
+                    attachment_ids=task.get("attachment_ids", []),
+                )
+                .model_dump()
+            )
+        raise NotFoundError("Use the dedicated endpoint for authorised sandbox requests")

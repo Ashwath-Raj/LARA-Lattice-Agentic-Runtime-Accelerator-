@@ -33,6 +33,7 @@ class TaskStatusEnum(str, Enum):
     QUEUED = "QUEUED"
     PLANNING = "PLANNING"
     ROUTING = "ROUTING"
+    RETRIEVING = "RETRIEVING"
     DELEGATING = "DELEGATING"
     VERIFYING = "VERIFYING"
     AWAITING_APPROVAL = "AWAITING_APPROVAL"
@@ -42,6 +43,8 @@ class TaskStatusEnum(str, Enum):
     CANCELLED = "CANCELLED"
     BLOCKED_POLICY = "BLOCKED_POLICY"
     NEEDS_INPUT = "NEEDS_INPUT"
+    NEEDS_REVIEW = "NEEDS_REVIEW"
+    EXPIRED = "EXPIRED"
 
 
 class EvolutionStatusEnum(str, Enum):
