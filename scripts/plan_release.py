@@ -133,6 +133,33 @@ def plan(root: Path, head: str, verify_only: bool) -> dict:
     return outputs
 
 
+def delivery(revision: str, requested: str = "") -> str:
+    """A successful workflow on another branch, including the PR, cannot sign a release."""
+    if not requested:
+        data = api(
+            "actions/workflows/portable-build.yml/runs"
+            f"?head_sha={revision}&branch=main&status=success&per_page=50"
+        )
+        runs = [r for r in data["workflow_runs"] if r["event"] in ("push", "workflow_dispatch")]
+        if not runs:
+            raise ValueError(f"Wait for signed main delivery of {revision} or rerun that build")
+        requested = str(max(runs, key=lambda run: run["run_number"])["id"])
+    if not re.fullmatch(r"[1-9][0-9]*", requested):
+        raise ValueError("Invalid delivery run ID")
+    run = api(f"actions/runs/{requested}")
+    if (
+        run["path"] != ".github/workflows/portable-build.yml"
+        or run["head_repository"]["full_name"] != os.environ["GITHUB_REPOSITORY"]
+        or run["head_branch"] != "main"
+        or run["head_sha"] != revision
+        or run["event"] not in ("push", "workflow_dispatch")
+        or run["status"] != "completed"
+        or run["conclusion"] != "success"
+    ):
+        raise ValueError(f"Run {requested} did not successfully deliver main at {revision}")
+    return requested
+
+
 def main():
     head = os.environ["GITHUB_SHA"]
     if os.environ["GITHUB_REF"] != "refs/heads/main" or git("rev-parse", "HEAD") != head:
@@ -140,7 +167,10 @@ def main():
     if api("git/ref/heads/main")["object"]["sha"] != head:
         print("A newer protected commit superseded this build.")
         return
+    run = delivery(head, os.environ.get("BUILD_RUN", ""))
     result = plan(Path.cwd(), head, os.environ["VERIFY_ONLY"] == "true")
+    if revision := result.get("revision"):
+        result["run_id"] = run if revision == head else delivery(revision)
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
         for key, value in result.items():
             if not re.fullmatch(r"[a-zA-Z0-9.]*", value):

@@ -125,3 +125,33 @@ def test_burst_of_merges_retry_and_bot_recursion(tmp_path, monkeypatch):
     latest["tag_name"] = "v" + second["next"]
     git("tag", latest["tag_name"])
     assert not read_plan()["revision"] and "next" not in read_plan()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"head_repository": {"full_name": "fork/lara"}},
+        {"head_branch": "feature"},
+        {"head_sha": "b" * 40},
+        {"path": ".github/workflows/other.yml"},
+        {"event": "pull_request"},
+        {"status": "in_progress"},
+        {"conclusion": "failure"},
+    ],
+)
+def test_only_exact_successful_main_delivery_is_eligible(monkeypatch, change):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "team/lara")
+    run = {
+        "path": ".github/workflows/portable-build.yml",
+        "head_repository": {"full_name": "team/lara"},
+        "head_branch": "main",
+        "head_sha": "a" * 40,
+        "event": "workflow_dispatch",
+        "status": "completed",
+        "conclusion": "success",
+    }
+    monkeypatch.setattr(planner, "api", lambda _: run)
+    assert planner.delivery("a" * 40, "42") == "42"
+    run.update(change)
+    with pytest.raises(ValueError, match="successfully deliver"):
+        planner.delivery("a" * 40, "42")
