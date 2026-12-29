@@ -8,19 +8,56 @@ LARA delivers two installation formats on GitHub. The ZIP runs on machines with 
 
 | Trigger | Checks and outputs |
 | --- | --- |
-| Pull request into `main` | Four read-only jobs check the proposed merge. Same-repository PRs get a review ZIP for seven days. Its `REVISION` can be a temporary merge commit. |
-| Push to `main` or a manual build on `main` | The same checks run. Successful delivery adds an attestation for the ZIP and image and publishes their checksums. Download the three files from that run within 14 days. |
-| Manual build on another branch | Runs checks without delivery or release permissions. |
-| **Prepare release draft** dispatched on `main` | Verifies a successful delivery of the current `main` commit and stages its original files in an unpublished GitHub release. The maintainer decides when to publish. |
+| Pull request or merge queue targeting `main` | Tests the proposed merge. **LARA quality gate** reports the combined result. |
+| Push to `main` or manual build on `main` | Runs the same checks. Successful delivery signs the package digests and retains the ZIP, image and checksum file for 14 days. |
+| Manual build on another branch | Exercises the same pipeline without signing or release permissions. |
+| **Prepare release draft** on `main` | Verifies the current build. Choose **verify only** to rehearse without changing GitHub releases. |
+| Stable GitHub release published | [Verify public downloads](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/actions/workflows/verify-release.yml) checks all five public files. Rerun manually with `latest` or a specific tag. |
 
-The [CI workflow](../.github/workflows/portable-build.yml) uses four jobs before delivery.
+The [CI workflow](../.github/workflows/portable-build.yml) keeps the build jobs independent so that one failed platform does not hide the others.
 
-- **Runtime and API contracts** checks workflow syntax, the container verification script, locked Python packages, Ruff, Python compilation and pytest. It regenerates the API and workspace schemas, checks for drift and requires notes for the declared version.
-- **Optional adapters** installs the portable and Google drivers together and exercises the API adapters with fixtures. The base job skips checks that need the optional Google SDK. This job runs those checks without external credentials.
-- **Workbench** installs the frontend lockfile, checks lint and formatting, runs Vitest and builds TypeScript and Vite from the committed revision. The [verifier](../scripts/verify_release.py) checks archive membership, file sizes, SHA-256, the commit and matching frontend and OpenAPI versions.
-- **Container** resolves Compose settings with and without the Ollama overlay. It builds a non-root base image, saves and reloads the export, starts an isolated Compose project on loopback and checks the workbench, readiness, demo sign-in and rules profile. It recreates the service on its temporary volume and verifies that the session persists. The job removes its own synthetic state.
+```mermaid
+flowchart LR
+    Runtime[Runtime and API] --> Gate{LARA quality gate}
+    Adapters[Storage and AI adapters] --> Gate
+    Image[Docker export and restart] --> Gate
+    ZIP[Build one portable ZIP] --> Linux[Linux and Chrome]
+    ZIP --> Mac[macOS]
+    ZIP --> Windows[Windows]
+    Linux --> Gate
+    Mac --> Gate
+    Windows --> Gate
+    Gate -->|main only| Sign[Attest packages]
+    Sign -->|manual| Draft[Verify and stage]
+    Draft -->|maintainer publishes| Check[Check public downloads]
+```
 
-The checks use synthetic records and local transports. They exclude the opt-in live sandbox suite and never pull model weights or require a production API key. They do not exercise live cloud stores or hosted inference.
+- **Runtime and API** runs actionlint, ShellCheck, Ruff, Python compilation and pytest. It checks generated contracts, version numbers, release notes and README download paths.
+- **Adapters** installs the optional drivers together. A disposable PostgreSQL server uses a private Unix socket with TCP disabled. PostgreSQL and SQLite must agree on transaction rollback and concurrent decisions. S3, Firestore and model checks use fixtures. The suite needs no model weights or cloud credentials. It excludes the live sandbox.
+- **Workbench** checks formatting and lint, runs Vitest and packages the committed tree. The [ZIP verifier](../scripts/verify_release.py) checks each entry and the recorded revision. All three installers consume the **same uploaded bytes** and verify the upload digest before extraction.
+- **Native installation** runs the packaged launcher from a fresh path containing spaces. On Windows, macOS and Linux it checks the rules profile, opens a synthetic incident and confirms the operator session, route and pending draft survive a restart. Rebuilding the frontend during installation fails the check.
+- **Chrome on Linux** signs in, submits a synthetic inspection, checks readings and traces the Verification path. It checks keyboard focus after closing the expanded map, runs axe and checks for overflow at desktop and phone widths. A browser failure can leave a synthetic screenshot on the run for three days.
+- **Container** resolves the base and Ollama Compose profiles. It builds a non-root Linux AMD64 image, saves and reloads the export and recreates the running service on its temporary volume. The session must survive.
+
+Use **LARA quality gate** as the stable check name when configuring a branch rule. It fails if a dependency fails or is skipped. Delivery depends on this check. Branch rules and the merge queue are separate repository settings.
+
+Same-repository PRs retain a review ZIP for seven days. Fork PRs retain a ZIP for one day to support the installer checks. Treat all PR artifacts as untrusted. A PR's `REVISION` can refer to a temporary merge commit. Deploy only a verified build from `main`.
+
+## Reproduce the checks
+
+From a trusted checkout, install [development dependencies](../CONTRIBUTING.md). To test a trusted build on any supported platform, supply its full commit and original SHA-256. Use Python 3.12 or later.
+
+```sh
+python -m scripts.smoke_portable ../LARA-portable.zip --revision "$revision" --sha256 "$digest"
+```
+
+Add `--browser` for the [Chrome journey](../frontend/e2e/portable.mjs) after running `npm ci` in `frontend/`. Set `CHROME_BIN` if Chrome is outside `/usr/bin/google-chrome`. The smoke check runs code from the ZIP, installs dependencies in a temporary directory and starts its own loopback server. It does not use your workbench database.
+
+For the [SQL and S3 checks](../tests/integration/test_portable_storage.py), install `requirements-portable.txt` alongside the development profile. On Linux, put the PostgreSQL server tools on your PATH and run the following as an ordinary user.
+
+```sh
+LARA_TEST_POSTGRES=1 python -m pytest -q tests/integration/test_portable_storage.py
+```
 
 ## Download and verify
 
@@ -67,15 +104,24 @@ The [image overlay](../compose.image.yaml) uses the loaded image and the same lo
 
 ## Promote a checked build
 
-1. Keep the version in `frontend/package.json` aligned with the runtime version and generated API contracts. Include `docs/releases/<version>.md` in the same PR. See the [2.1.0 notes](releases/2.1.0.md).
-2. After merge, open the successful `main` delivery run. Copy the numeric run ID from its summary or URL. The run ID differs from the short run number.
-3. In **Actions → Prepare release draft → Run workflow**, select `main` and enter that ID. The [draft workflow](../.github/workflows/prepare-release.yml) checks the source repository, workflow, branch, commit, completion status, both digests and attestations. It refuses an existing tag or release for that version.
-4. Review the draft target, release notes and all three assets against the [checklist](../checklists/RELEASE_AND_DEMO.md). Publishing is a separate maintainer action. An existing draft stays tied to its selected commit even when `main` moves.
+1. Choose an unused version. Align the runtime, frontend package and lockfile, generated contracts, README links and `docs/releases/<version>.md`. See the [2.1.0 notes](releases/2.1.0.md).
+2. Merge and wait for **Attest main builds and deliver checksums**. Open **Actions → Prepare release draft → Run workflow** on `main`. Leave the run ID empty to select the latest successful delivery of the current commit, or enter an exact numeric run ID.
+3. Select **verify only** to rehearse. The summary shows the build, commit, hashes and whether the version is already in use. This path has read-only permissions and can check a build even when its version has already shipped.
+4. Run again with **verify only** cleared to create a draft. The write job checks the two downloads against the digest of the verified checksum file, rechecks the branch and refuses an existing release, draft or tag. Review the draft assets, commit and notes against the [checklist](../checklists/RELEASE_AND_DEMO.md) before you publish.
+5. Open **Verify public downloads** after publication. Its [verifier](../.github/workflows/verify-release.yml) fetches the ZIP, Docker archive, checksums and both source archives through public HTTPS links without download credentials. It verifies package attestations, SHA-256, release metadata, ZIP contents, image identity and both source trees against the tag commit. No downloaded code runs in this job.
 
-Only the delivery job requests attestation and identity-token writes. Only the manual draft job requests write access to repository contents. Neither job checks out application code. No long-lived deployment key is required.
+From a checkout with the GitHub CLI, these commands run the read-only checks. The second command can also target a historical tag.
+
+```sh
+gh workflow run prepare-release.yml --ref main -f verify_only=true
+gh workflow run verify-release.yml --ref main -f tag=latest
+```
+
+The [draft workflow](../.github/workflows/prepare-release.yml) never publishes. Only the draft job has repository contents write access. The delivery job alone requests identity-token and attestation writes. Neither privileged job checks out application code. A release is a portable distribution. Deployments to operational infrastructure remain under the workspace operator's control.
 
 ## Recovery
 
-For a failed check, inspect the first failed step and fix the source on a branch. Delivery requires all four jobs to succeed. If artifacts have expired, run a new build on `main` and verify its run ID. If a draft is already present, inspect it before taking further action. The workflow never overwrites tags or drafts.
-
-For a deployment rollback, stop the affected service, retain its data, and load the previously verified package or image with its matching configuration. Check storage compatibility before reconnecting the service. Restore records and attachments together from an isolated backup if needed. Recheck liveness, readiness and a signed-in workflow before admitting traffic. Preserving a Compose volume avoids discarding local state.
+- **Check failed** — Inspect the failed job in the summary. Reproduce it locally or rerun a transient failure. Correct source problems on a branch. A failed or skipped platform check blocks signing.
+- **Promotion failed** — If artifacts expired or `main` moved, build current `main` again. If a draft exists, inspect its target before proceeding. Leave published releases intact and use a fresh version for corrections.
+- **Download verification failed** — Check the tag commit, failed URL and hash. Rerun for that exact tag after a transient network failure. Hold deployment if a digest or attestation differs and use the last verified release.
+- **Deployment rollback** — Stop the affected service, retain the database and matching attachments, and restore the previous verified package with its configuration. Confirm storage compatibility and check liveness, readiness and a signed-in workflow before admitting traffic.

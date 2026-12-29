@@ -47,6 +47,6 @@ Review generated changes when editing public schemas. Commit them alongside the 
 
 ## Build and release
 
-The [CI workflow](.github/workflows/portable-build.yml) checks pull requests and pushes to `main`. It runs the isolated Python and browser suites, exercises optional adapters with fixtures, checks generated contracts, verifies the ZIP and starts a container from the exported image. It needs no model or deployment credentials.
+The [CI workflow](.github/workflows/portable-build.yml) tests the proposed merge and reports **LARA quality gate**. Windows, macOS and Linux install one ZIP. Linux also exercises Chrome, keyboard navigation, accessibility, PostgreSQL and the exported Docker image. See [local reproduction](docs/CI_CD.md#reproduce-the-checks).
 
-For same-repository pull requests, GitHub Actions retains a review ZIP for seven days. Its `REVISION` can be a temporary merge commit. After merging, use the [delivery and release guide](docs/CI_CD.md) to verify the main build and stage a draft. Use the [release checklist](checklists/RELEASE_AND_DEMO.md) before publication.
+Treat PR artifacts as untrusted. After merging, use [delivery and release](docs/CI_CD.md#promote-a-checked-build) to verify the signed main build and rehearse promotion. Review the [release checklist](checklists/RELEASE_AND_DEMO.md) before publishing. Confirm the public download check passes afterward.
