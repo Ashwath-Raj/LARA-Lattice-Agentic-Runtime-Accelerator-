@@ -19,6 +19,7 @@ from backend.app.services.policy import (
     matches_work,
     read_action,
     scope_key,
+    valid_subject,
 )
 
 
@@ -265,6 +266,8 @@ class DeterministicKnowledgeRetrievalEngine:
     ):
         from backend.app.services.highways import HighwayResolver
 
+        if not valid_subject(principal):
+            raise PolicyDeniedError("Active identity required")
         plan = plan or make_plan(query, purpose=purpose, attachments=bool(attachment_ids))
         resolver = HighwayResolver(self.repo, self.policy)
         route = route or resolver.resolve_routes(principal, task_id or "preview", plan=plan)

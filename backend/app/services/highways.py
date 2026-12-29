@@ -82,6 +82,8 @@ class HighwayResolver:
         self._lock = RLock()
 
     def get_version(self, principal):
+        if not valid_subject(principal):
+            raise PolicyDeniedError("Active identity required")
         key = tenant_key(principal.tenant_id, "current")
         try:
             meta = self.repo.get("graph_meta", key)
@@ -218,6 +220,9 @@ class HighwayResolver:
     def resolve_routes(
         self, principal, task_id, purpose="incident_investigation", *, plan=None, versions=None
     ):
+        # A version lookup is already a tenant read. Check before opening the registry.
+        if not valid_subject(principal):
+            raise PolicyDeniedError("Active identity required")
         plan = plan or make_plan(
             "Investigate operational incident and draft maintenance", purpose=purpose
         )

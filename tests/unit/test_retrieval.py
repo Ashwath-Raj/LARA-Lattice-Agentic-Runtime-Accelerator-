@@ -42,6 +42,8 @@ def test_cross_tenant_isolation_and_missing_identity(engine, actor, repo):
         engine.retrieve(QUERY, actor("supervisor"), route=route)
     with pytest.raises(PolicyDeniedError):
         engine.retrieve(QUERY, None)
+    with pytest.raises(PolicyDeniedError):
+        engine.retrieve(QUERY, None, route=route)
     repo.update("sources", "incidents", {"tenant_id": "other"})
     with pytest.raises(PolicyDeniedError):
         engine.retrieve(QUERY, actor())

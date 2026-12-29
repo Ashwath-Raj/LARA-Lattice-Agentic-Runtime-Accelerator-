@@ -3,7 +3,24 @@ import json
 import pytest
 
 from backend.app.core.config import settings
+from backend.app.core.errors import PolicyDeniedError
 from backend.app.services.highways import HighwayResolver
+
+
+def test_identity_is_checked_before_graph_or_version_lookup(repo, actor, monkeypatch):
+    inactive = actor()
+    inactive.attributes["employment_status"] = "inactive"
+
+    def unexpected_read(*args, **kwargs):
+        pytest.fail("A missing or inactive identity must not trigger a tenant read")
+
+    resolver = HighwayResolver(repo)
+    monkeypatch.setattr(repo, "get", unexpected_read)
+    for subject in (None, inactive):
+        with pytest.raises(PolicyDeniedError):
+            resolver.resolve_routes(subject, "example")
+        with pytest.raises(PolicyDeniedError):
+            resolver.get_version(subject)
 
 
 def test_highway_resolution_operator(repo, actor):
