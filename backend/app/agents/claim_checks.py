@@ -16,6 +16,19 @@ _COMMAND = re.compile(
 )
 
 
+def separate_proposals(statements):
+    """Keep non-tentative notes out of hypotheses without granting them factual status."""
+    hypotheses, notes = [], []
+    for statement in dict.fromkeys(statements):
+        tentative = re.search(
+            r"\b(?:may|might|could|possibly|possible|potential|suspected|suggests?|consistent with|hypothes[ie]s)\b",
+            statement,
+            re.IGNORECASE,
+        )
+        (hypotheses if tentative else notes).append(statement)
+    return hypotheses, notes
+
+
 def primary_coverage(bundle, evidence, cited):
     required = {
         ("source:asset-registry", bundle.asset_id),

@@ -141,6 +141,7 @@ export interface Research extends Specialist {
 export interface Analysis extends Specialist {
   recommendation: string
   hypotheses: string[]
+  observation_notes?: string[]
   uncertainty: string
   facts: { claim: string; evidence_id: string }[]
   evidence_ids: string[]

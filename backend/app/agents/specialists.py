@@ -3,7 +3,12 @@
 import json
 from datetime import datetime, timezone
 from backend.app.agents.strategies import strategy_output
-from backend.app.agents.claim_checks import numbers_supported, primary_coverage, review_only
+from backend.app.agents.claim_checks import (
+    numbers_supported,
+    primary_coverage,
+    review_only,
+    separate_proposals,
+)
 import re
 from typing import Literal
 
@@ -41,7 +46,7 @@ SCHEMAS = {
     "agent:analysis": Analysis,
     "agent:verification": Verification,
 }
-PROMPT_PROTOCOL = "2.1"
+PROMPT_PROTOCOL = "2.2"
 GUIDANCE = {
     "agent:research": "Return references as short evidence keys, e.g. E1, E2. Include report, asset, SOP and history. Set unresolved_questions to [] when the records are complete. Only ask about a missing field in the evidence. Never ask if the requested output has been prepared.",
     "agent:analysis": "In references list E1, E2 and all other relevant keys once each. The runtime has already recorded all readings and comparisons as facts. Use an empty hypotheses array [] unless a cited record identifies a specific possible cause. Each hypothesis must name that tentative cause. Exclude all observations, comparisons, thresholds and requests from hypotheses. For recommendation write ONE short sentence requesting human review. In uncertainty explain in ONE short sentence what the evidence cannot establish. No new numbers. Never issue machinery commands.",
@@ -140,7 +145,14 @@ class Specialists:
             data["analysis"] = {
                 k: v
                 for k, v in self.results["analysis"].items()
-                if k in {"references", "hypotheses", "recommendation", "uncertainty"}
+                if k
+                in {
+                    "references",
+                    "hypotheses",
+                    "observation_notes",
+                    "recommendation",
+                    "uncertainty",
+                }
             }
         data.update(self.review_fields(version))
         instructions = (
@@ -235,6 +247,9 @@ class Specialists:
                     for ev in items
                     if not ev.context_only
                 ]
+                result["hypotheses"], result["observation_notes"] = separate_proposals(
+                    proposal.hypotheses
+                )
                 result["root_cause"] = None
         else:
             result.update(self.verify(proposal))
@@ -270,7 +285,12 @@ class Specialists:
         if not current:
             issues.append("The verifier did not confirm the exact effective procedure revision.")
         text = " ".join(
-            [*analysis["hypotheses"], analysis["recommendation"], analysis["uncertainty"]]
+            [
+                *analysis["hypotheses"],
+                *analysis.get("observation_notes", []),
+                analysis["recommendation"],
+                analysis["uncertainty"],
+            ]
         )
         boundary = review_only(text, analysis["recommendation"])
         if not boundary:

@@ -96,7 +96,8 @@ export function Specialists({result,onEvidence}:{result:Result;onEvidence:(id:st
         {role==='analysis' && analysis && <>
           <h4>Recorded facts</h4>
           {analysis.facts.map(item=><div key={item.evidence_id} className="stack-xs"><p className="fact">{item.claim}</p>{links([item.evidence_id])}</div>)}
-          <h4>Hypotheses for review</h4>
+          {!!analysis.observation_notes?.length && <><h4>Specialist observations</h4><ul>{analysis.observation_notes.map((note,i)=><li key={i}>{note}</li>)}</ul></>}
+          <h4>{analysis.observation_notes?'Hypotheses for review':'Proposed interpretations'}</h4>
           {analysis.hypotheses.length?<ul>{analysis.hypotheses.map((h,i)=><li key={i}>{h}</li>)}</ul>:<p className="small-note">No hypothesis proposed.</p>}
           <h4>Recommendation</h4><p>{analysis.recommendation}</p>
           <h4>Uncertainty</h4><p>{analysis.uncertainty}</p>
