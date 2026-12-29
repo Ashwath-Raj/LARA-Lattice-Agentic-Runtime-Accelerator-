@@ -9,7 +9,7 @@ from backend.app.core.security import hash_password
 from backend.app.repositories.base import BaseRepository, Changes
 
 DEMO_TENANT = "demo-enterprise"
-SEED_VERSION = "2.0.0"
+SEED_VERSION = "2.1.0"
 
 
 def seed_demo(repo: BaseRepository):
@@ -43,7 +43,7 @@ def seed_demo(repo: BaseRepository):
     for collection, id_field in (("graph_nodes", "node_id"), ("graph_edges", "edge_id")):
         for doc in read(collection):
             changes[collection, doc[id_field]] = doc
-    for name in ("incidents", "assets", "maintenance_history", "vendor_contracts"):
+    for name in ("incidents", "inspections", "assets", "maintenance_history", "vendor_contracts"):
         changes["sources", name] = read(name)
     for name, revision, status, effective in [
         ("current", "3.2", "CURRENT", "2026-09-01"),
