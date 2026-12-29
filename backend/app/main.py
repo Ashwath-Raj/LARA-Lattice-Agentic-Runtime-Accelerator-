@@ -1,117 +1,192 @@
-import uuid
-import time
-from fastapi import FastAPI, Request, status
-from fastapi.responses import JSONResponse
+"""Single origin for the browser, versioned API, and operational probes."""
+
+from contextlib import asynccontextmanager
+import logging
+from pathlib import Path
+import re
+from time import monotonic
+from uuid import uuid4
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from backend.app.api.routes import (
+    auth,
+    tasks,
+    graph,
+    policies,
+    approvals,
+    evolution,
+    audit,
+    health,
+    tools,
+    agents,
+    files,
+    governance,
+)
 from backend.app.core.config import settings
-from backend.app.core.logging import setup_logging
 from backend.app.core.errors import LARAError
-from backend.app.api.routes import auth, tasks, graph, policies, approvals, evolution, audit, health, tools, agents, files, governance
+from backend.app.core.logging import setup_logging
+from backend.app.services.audit import request_context, trace_context
 
 setup_logging()
+logger = logging.getLogger("lara.runtime")
+
+
+@asynccontextmanager
+async def lifespan(app):
+    tasks.orchestrator.recover()
+    yield
+    tasks.orchestrator.executor.shutdown(wait=False, cancel_futures=True)
+
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
-    docs_url="/docs",
-    redoc_url="/redoc",
-    openapi_url="/openapi.json"
+    lifespan=lifespan,
+    docs_url=None if settings.production else "/docs",
+    redoc_url=None if settings.production else "/redoc",
+    openapi_url=None if settings.production else "/openapi.json",
 )
 
-# CORS middleware with explicit allowed origins (never wildcard * with credentials)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.CORS_ALLOWED_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["*"],
-)
+if settings.CORS_ALLOWED_ORIGINS:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.CORS_ALLOWED_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization", "Idempotency-Key", "X-Request-ID"],
+    )
 
-# Correlation and Trace ID Middleware
+
+def problem(status, code, message):
+    return JSONResponse(
+        status_code=status,
+        content={
+            "error": {
+                "code": code,
+                "message": message,
+                "request_id": request_context.get(),
+                "trace_id": trace_context.get(),
+            }
+        },
+    )
+
+
+async def serve(request, call_next):
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        origin = request.headers.get("origin")
+        if (
+            origin
+            and origin != str(request.base_url).rstrip("/")
+            and origin not in settings.CORS_ALLOWED_ORIGINS
+        ):
+            return problem(403, "ORIGIN_DENIED", "Use the configured workbench origin.")
+        maximum = (
+            settings.MAX_UPLOAD_SIZE_BYTES + 65536
+            if request.url.path == "/api/v1/files/upload"
+            else settings.MAX_REQUEST_BODY_BYTES
+        )
+        length = request.headers.get("content-length")
+        if not length or not length.isdecimal():
+            return problem(411, "LENGTH_REQUIRED", "A request length is required.")
+        if int(length) > maximum:
+            return problem(413, "REQUEST_TOO_LARGE", "The request exceeds the server limit.")
+    return await call_next(request)
+
+
 @app.middleware("http")
-async def add_correlation_headers(request: Request, call_next):
-    request_id = request.headers.get("X-Request-ID") or f"req_{uuid.uuid4().hex[:12]}"
-    trace_id = request.headers.get("X-Trace-ID") or f"trc_{uuid.uuid4().hex[:16]}"
-    request.state.request_id = request_id
-    request.state.trace_id = trace_id
-    start_time = time.time()
+async def request_boundary(request: Request, call_next):
+    supplied = request.headers.get("X-Request-ID", "")
+    request.state.request_id = (
+        supplied if re.fullmatch(r"[A-Za-z0-9_.-]{8,80}", supplied) else f"req_{uuid4().hex[:16]}"
+    )
+    request.state.trace_id = f"trc_{uuid4().hex[:16]}"
+    rtoken = request_context.set(request.state.request_id)
+    ttoken = trace_context.set(request.state.trace_id)
+    start = monotonic()
+    try:
+        try:
+            response = await serve(request, call_next)
+        except Exception as exc:
+            logger.error(
+                "Unhandled request failure (%s)",
+                type(exc).__name__,
+                extra={"request_id": request.state.request_id},
+            )
+            response = problem(
+                500,
+                "INTERNAL_SERVER_ERROR",
+                "The request failed. Use the request ID to find the server log.",
+            )
+        response.headers["X-Request-ID"] = request.state.request_id
+        response.headers["X-Trace-ID"] = request.state.trace_id
+        response.headers["X-Response-Time"] = f"{monotonic() - start:.3f}s"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
+        response.headers["X-Frame-Options"] = "DENY"
+        if not request.url.path.startswith(("/docs", "/redoc")):
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+                "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+            )
+        response.headers["Cache-Control"] = (
+            "public, max-age=31536000, immutable"
+            if request.url.path.startswith("/assets/") and response.status_code == 200
+            else "no-store"
+        )
+        return response
+    finally:
+        request_context.reset(rtoken)
+        trace_context.reset(ttoken)
 
-    response = await call_next(request)
 
-    duration = time.time() - start_time
-    response.headers["X-Request-ID"] = request_id
-    response.headers["X-Trace-ID"] = trace_id
-    response.headers["X-Response-Time"] = f"{duration:.3f}s"
-    return response
-
-# Structured Error Handling
 @app.exception_handler(LARAError)
 async def lara_exception_handler(request: Request, exc: LARAError):
-    request_id = getattr(request.state, "request_id", f"req_{uuid.uuid4().hex[:12]}")
-    trace_id = getattr(request.state, "trace_id", None)
+    return problem(exc.status_code, exc.code, exc.message)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request: Request, exc: RequestValidationError):
+    error = exc.errors()[0]
+    field = ".".join(str(v) for v in error["loc"][1:]) or "Request"
+    return problem(422, "VALIDATION_FAILED", f"{field} — {error['msg']}")
+
+
+for module in (
+    health,
+    auth,
+    tasks,
+    graph,
+    policies,
+    governance,
+    approvals,
+    evolution,
+    audit,
+    agents,
+    files,
+    tools,
+):
+    app.include_router(module.router, prefix="/api/v1")
+app.include_router(health.router, include_in_schema=False)
+
+static_dir = Path(__file__).resolve().parent / "static"
+
+
+@app.get("/", include_in_schema=False)
+@app.get("/login", include_in_schema=False)
+@app.get("/app/{path:path}", include_in_schema=False)
+def workbench(path: str = ""):
+    entry = static_dir / "index.html"
+    if entry.exists():
+        return FileResponse(entry)
     return JSONResponse(
-        status_code=exc.status_code,
-        content={
-            "error": {
-                "code": exc.code,
-                "message": exc.message,
-                "request_id": request_id,
-                "trace_id": trace_id
-            }
-        }
+        status_code=503, content={"message": "Build the workbench with npm run build in frontend/."}
     )
 
-@app.exception_handler(Exception)
-async def generic_exception_handler(request: Request, exc: Exception):
-    request_id = getattr(request.state, "request_id", f"req_{uuid.uuid4().hex[:12]}")
-    trace_id = getattr(request.state, "trace_id", None)
-    import logging
-    logging.getLogger("lara.runtime").error(f"Unhandled exception [req={request_id}]: {str(exc)}", exc_info=exc)
-    # Mask internal error string to avoid information disclosure
-    return JSONResponse(
-        status_code=500,
-        content={
-            "error": {
-                "code": "INTERNAL_SERVER_ERROR",
-                "message": "An internal server error occurred. Inspect server diagnostic logs with request_id.",
-                "request_id": request_id,
-                "trace_id": trace_id
-            }
-        }
-    )
 
-
-# Include API Routers under /api/v1
-API_PREFIX = "/api/v1"
-app.include_router(health.router, prefix=API_PREFIX)
-app.include_router(auth.router, prefix=API_PREFIX)
-app.include_router(tasks.router, prefix=API_PREFIX)
-app.include_router(graph.router, prefix=API_PREFIX)
-app.include_router(policies.router, prefix=API_PREFIX)
-app.include_router(governance.router, prefix=API_PREFIX)
-app.include_router(approvals.router, prefix=API_PREFIX)
-app.include_router(evolution.router, prefix=API_PREFIX)
-app.include_router(audit.router, prefix=API_PREFIX)
-app.include_router(agents.router, prefix=API_PREFIX)
-app.include_router(files.router, prefix=API_PREFIX)
-app.include_router(tools.router, prefix=API_PREFIX)
-
-# Also expose health checks at root for Cloud Run default probe compatibility
-app.include_router(health.router)
-
-# Static assets and single-origin frontend mounting
-import os
-from fastapi.staticfiles import StaticFiles
-
-static_dir = os.path.join(os.path.dirname(__file__), "static")
-if os.path.isdir(static_dir) and os.path.exists(os.path.join(static_dir, "index.html")):
-    app.mount("/", StaticFiles(directory=static_dir, html=True), name="static")
-else:
-    @app.get("/")
-    def root():
-        return {
-            "service": "LARA Runtime Backend",
-            "version": settings.VERSION,
-            "docs": "/docs",
-            "api_v1": "/api/v1"
-        }
+if static_dir.exists():
+    app.mount("/", StaticFiles(directory=static_dir), name="static")

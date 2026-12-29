@@ -1,12 +1,12 @@
-import uuid
 from typing import Optional
-from fastapi import Request, Depends
+from fastapi import Request
 from backend.app.domain.models import Principal
 from backend.app.core.config import settings
 from backend.app.core.errors import AuthenticationError
 from backend.app.services.identity import IdentityService
 
 identity_service = IdentityService()
+
 
 def get_current_principal(request: Request) -> Principal:
     """Dependency that extracts and validates the session cookie, resolving the server-side Principal."""
