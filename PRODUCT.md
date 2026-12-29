@@ -1,4 +1,4 @@
-# Product
+# LARA · Product brief
 
 <!-- impeccable:product-schema 1 -->
 
@@ -6,95 +6,60 @@
 
 web
 
-## Stack
+## Product purpose
 
-- **Frontend**: React, TypeScript, Vite, Bright Lattice CSS and accessible SVG routes.
-- **Backend**: Python, FastAPI.
-- **Data and state** use SQLite and private files by default. PostgreSQL, S3-compatible storage, Firestore and Google Cloud Storage are optional adapters. The server maintains a versioned graph index.
-- **Model inference** uses local Ollama by default for native launches. A server-side profile can select OpenAI-compatible chat completions, Gemini, Anthropic or Vertex AI. Explicit rules mode runs without a model. See [deployment](docs/DEPLOYMENT.md).
+LARA helps an operations team answer three questions about an incident or inspection.
+
+1. Which records can I use, and which procedure applies to this asset?
+2. What do the recorded measurements support, and what remains uncertain?
+3. Who is allowed to review the proposed maintenance request?
+
+An investigation covers one report and one asset. Its output is a set of findings with references, a visible verification outcome and, when requested and eligible, a maintenance draft. A separate supervisor decides on that draft. The application simulates submission and has no interface for operating machinery or dispatching work.
 
 ## Users
 
-1. **Enterprise Operations & Reliability Engineers**: Investigate industrial and system incidents, review cross-domain evidence, track multi-agent root-cause analysis, and request maintenance actions.
-2. **Runtime Administrators & Policy Officers**: Inspect execution traces, enforce RBAC/ABAC boundary policies, govern identity propagation, review candidate agent evolutions, and authorise or rollback version deployments.
-3. **Domain Specialists & Knowledge Curators**: Inspect institutional knowledge fabric nodes, verify tool highway routing, and validate provenance-linked agent outputs.
+| Role | Decisions and responsibilities |
+| --- | --- |
+| Operator | Select a registered incident or inspection, attach context, inspect findings and request a review. |
+| Supervisor | Review work in scope, explain an acceptance or rejection and manage eligible summaries for reuse. |
+| Runtime administrator | Inspect policy, manage resource availability and decide on evaluated strategy changes. |
+| Auditor | Follow permitted traces and inspect pilot measures. Access to audit events alone does not grant access to underlying case evidence. |
 
-## Product Purpose
+The [workspace guide](docs/WORKSPACES.md) describes how people receive individual accounts, roles, clearance and work scope. The one-click identity selector is for local synthetic demonstrations.
 
-LARA (**Lattice Agentic Runtime Accelerator**) is an adaptive, model-independent enterprise agentic runtime infrastructure. It dynamically determines how enterprise agents access information, coordinate specialist capabilities, and iteratively improve execution strategies, while strictly preserving identity, security policy, and operational accountability across the entire process.
+## Investigation workflow
 
-Success means:
-- The runtime plans and decomposes tasks dynamically based on initiating identity and context (not rigid hardcoded scripts).
-- Dynamic Information Highways discover and route requests through graph-verified, permission-checked sources, agents, and tools.
-- Specialist agents operate within strictly enforced task-scoped boundaries without privilege escalation.
-- A controlled self-evolution loop continuously diagnoses failures and evaluates candidate prompt/skill improvements with human-in-the-loop approval.
-- Every decision, model call, and tool execution is recorded in an immutable, inspectable audit trace.
+- **Intake.** An operator selects a purpose and source record. The planner identifies required and optional capabilities for this request. Missing evidence or unsupported actions remain visible.
+- **Information Highways.** The resolver checks the identity, task purpose, graph nodes and edges before retrieval. It compares eligible paths using relevance, trust, freshness, availability and estimated cost. A later viewer can resolve the plan under current permissions without changing the recorded route.
+- **Research, Analysis and Verification.** Three specialists work in sequence with task-specific access and a deadline. Research cites the records. Analysis separates measurements from possible explanations. Verification and server checks examine citations, procedure revision, readings, units and human review requirements. A verified case can still have an unknown cause.
+- **Review.** A supervisor other than the requester can accept or reject a verified draft. The server rechecks current authority and dependencies before simulated acceptance. A new attempt preserves earlier work under its own trace.
+- **Learning.** Approved summaries have a scope, an expiry and a revocation path. Evolution Lab links a signal to a bounded strategy change. Administrators can evaluate, reject, promote or roll back a version. The protocol checks evaluate supported behaviours and authorization, without estimating model accuracy.
 
-## Positioning
+See the [recorded case walkthrough](docs/screens/README.md) and [runtime guide](docs/RUNTIME.md) for the two example cases and their implementation.
 
-Unlike generic multi-agent frameworks or black-box autonomous chatbots:
-- LARA treats LLMs as untrusted intelligence providers behind strict capability adapters; model tool proposals are never direct execution authorities.
-- Authorization (RBAC + ABAC) is enforced at the graph retrieval and tool gateway level *before* protected data enters model context.
-- Agent self-evolution is rigorously bounded: LARA can evolve agent prompts, skills, and routing preferences, but is strictly prohibited from autonomously modifying the security constitution, role entitlements, or tenant boundaries.
+## Operating boundaries
 
-## Operating Context
+- Role and attribute checks apply to resource discovery, retrieval, delegated work, tools, case views, exports and review. Model output cannot expand those rights.
+- A single server-selected model profile handles inference. Model failures remain visible. Switching providers is an operator decision. Rules mode performs deterministic processing without inference.
+- A local numeric calculator is available through the tool gateway. An optional [isolated execution service](docs/RUNTIME.md#optional-sandbox) starts disabled and requires separate infrastructure and registered programs.
+- Audit events record decisions and execution steps under tenant, actor, task and trace identifiers. The application only appends events. Control of the database and backups remains a separate trust boundary.
+- Evolution can change revision checks, record indexing, maintenance history use or routing freshness. It cannot modify the permission model, tenant boundaries or approval requirement.
 
-- **Enterprise Workbench**: Operational interface for initiating tasks, monitoring progress, inspecting evidence chains, and approving high-risk actions.
-- **Runtime & Authority Console**: Governance and telemetry interface for observing live Dynamic Information Highway graphs, delegated agent execution, evolution version lineages, and audit traces.
-- **Incident Investigation Workload**: Concrete demonstration scenario where an industrial incident is analyzed across asset registries, sensor telemetry, and operating manuals, culminating in a supervisor-approved maintenance request.
+## Stack
 
-## Capabilities and Constraints
+| Layer | Implementation |
+| --- | --- |
+| Interface | React, TypeScript, Vite, Bright Lattice CSS and SVG routes with a list alternative |
+| Runtime | FastAPI, versioned HTTP API, persistent task queue and typed contracts |
+| Storage | SQLite with private files by default, optional PostgreSQL, S3-compatible storage, Firestore and Google Cloud Storage |
+| Models | Ollama for native local inference, OpenAI-compatible completions, Gemini, Anthropic or Vertex AI |
 
-### Capabilities (Confirmed for Prototype)
-- **Dynamic Information Highways**: Graph-backed route discovery filtering nodes and edges via RBAC + ABAC before data access.
-- **Multi-Agent Orchestration**: Orchestrator coordinating three specialized agents:
-  - *Research Agent*: Discovers sources and extracts source-linked evidence.
-  - *Analysis Agent*: Synthesizes evidence, surfaces assumptions, and drafts recommendations.
-  - *Verification Agent*: Validates evidence coverage, constraint compliance, and output schema.
-- **Controlled Self-Evolution (`Observe → Diagnose → Propose → Evaluate → Approve`)**: Evaluates candidate prompt/skill modifications against fixed benchmarks with mandatory human administrator sign-off.
-- **Task authority** expires at a deadline and restricts each specialist to its assigned resources. The optional [sandbox](docs/RUNTIME.md#optional-sandbox) requires a separately isolated host. Its network and resource limits must be enforced there.
-- **Audit history** is append-only through the application. Events carry task and trace IDs, actor, tenant, route and execution details. Administrators of the underlying database remain a separate trust boundary.
+The [deployment guide](docs/DEPLOYMENT.md) covers direct launches, Compose and container hosting. Google Cloud is optional.
 
-### Constraints & Invariants
-- **No Physical Actuation**: No direct writes to live production machinery, SCADA, or physical control systems; external actions are simulated and require explicit supervisor approval.
-- **Constitutional Boundary**: Security constitution, RBAC/ABAC rules, and tenant definitions are immutable to autonomous evolution.
-- **Single active provider**: The server selects the model and endpoint. A failed call must never send data to another provider automatically.
+## Bright Lattice
 
-## Brand Commitments
+The workbench uses colour to show what a component does. Blue indicates orchestration, cyan indicates evidence routes, lilac indicates specialists, and magenta marks an authority boundary. Green accompanies a verified state. Orange draws attention to a pending decision. Each status also has a label or symbol.
 
-- **Product Name**: LARA — Lattice Agentic Runtime Accelerator.
-- **Design System Name**: *Bright Lattice*.
-- **Visual Personality**: High-contrast, geometric, playful yet operationally rigorous. Rejects generic dark-mode "cyberpunk" tropes in favor of a bright, high-energy, semantically color-coded canvas.
-- **Core Semantic Colors**:
-  - `#F5FFE8` (Pale cream-green canvas)
-  - `#4B43F5` (Electric Blue: Runtime & Orchestration)
-  - `#00B9E8` (Cyan: Information Routing & Graph Connectors)
-  - `#EC00D4` (Hot Magenta: Authority Boundaries & Policy Attention)
-  - `#FF7138` (Orange: Execution & Review-Needed Actions)
-  - `#23C978` (Green: Allowed, Healthy & Verified States)
-  - `#C7B9FF` (Lilac: Agents & Institutional Knowledge)
-  - `#8B4DFA` (Violet: Evolution, Adaptation & Candidate Versions)
-  - `#E4FF88` (Neon Lime: Active Context & Focus Surfaces)
-  - `#101014` (Near-Black: Critical Text & Security Boundaries)
+The accessibility target is WCAG 2.2 AA. Preserve keyboard access, visible focus, readable contrast and a reduced-motion path. Use the [design reference](DESIGN.md), [workbench notes](docs/WORKBENCH_DESIGN.md), [tokens](tokens/lara-design-tokens.json) and [application CSS](frontend/src/styles/tokens.css) when changing the interface.
 
-## Evidence on Hand
-
-- **Asset Reference Pack**: Full suite of clean SVG brand marks (`lara-mark.svg`, `lara-wordmark.svg`, `lara-palette.svg`, `lara-hero-art.svg`), 10 capability icons (`agent`, `approval`, `audit`, `evolution`, `graph`, `memory`, `model`, `policy`, `sandbox`, `tool`), 9 detailed architecture diagrams, and `lattice-grid.svg`.
-- [Runtime and review workflow](docs/RUNTIME.md) and [workspace import guide](docs/WORKSPACES.md).
-- [Bright Lattice workbench design](docs/WORKBENCH_DESIGN.md), [visual vocabulary](docs/DESIGN_LANGUAGE.md), [design tokens](tokens/lara-design-tokens.json) and [application CSS](frontend/src/styles/tokens.css).
-- [Original project specifications](docs/README.md#original-design-and-project-history) preserve the buildathon plans.
-- **Visual Golden**: `references/provided-visual-reference.png`.
-
-## Product Principles
-
-1. **Identity & Policy Precede Execution**: No agent reads protected knowledge or executes tools without verified principal, tenant, and purpose authorization.
-2. **Models Propose, Runtimes Decide**: Intelligence generation is separated from execution authority; all tool invocations and state changes are gated.
-3. **Evolution Requires Human Accountability**: Autonomous optimization proposes and tests, but an authorized human must approve version promotions.
-4. **Semantics Over Decoration**: Every color and shape represents an operational system role; aesthetics amplify clarity rather than disguising complexity.
-
-## Accessibility & Inclusion
-
-- Target standard: WCAG 2.2 AA compliance.
-- Strict requirement: Color is never the sole communicator of security or policy status (always accompanied by text chips or distinct iconography).
-- Full contrast enforcement: High-contrast near-black `#101014` on pale surfaces; no light text on bright lime, cyan, or yellow.
-- Motion sensitivity: Full support for `prefers-reduced-motion` with zero ambient looping distracting from telemetry.
+The [original artwork](assets/), [visual reference](references/provided-visual-reference.png) and [project archive](docs/history/README.md) preserve the design and buildathon history.
