@@ -22,7 +22,7 @@ flowchart LR
   M --> J
 ```
 
-1. **Authenticate.** A successful sign-in sets an HttpOnly session cookie. A server-side session resolves the current account, credential version and workspace on each request. `X-Lara-Principal» can detect a stale tab. It cannot select an identity. Policy considers the role, tenant, project, department, clearance, purpose and resource.
+1. **Authenticate.** A successful sign-in sets an HttpOnly session cookie. A server-side session resolves the current account, credential version and workspace on each request. `X-Lara-Principal` can detect a stale tab. It cannot select an identity. Policy considers the role, tenant, project, department, clearance, purpose and resource.
 2. **Plan.** The request identifies one incident or inspection and asset. The planner turns it into required and optional capabilities. Hardware control is outside the supported action set. Each attempt records the selected model profile and a deadline.
 3. **Route.** The resolver finds permitted paths through the workflow graph. Missing required capabilities stop the investigation. Attachments add a required evidence path. Prior approved cases are only sought when requested.
 4. **Retrieve.** Each source is checked against the active scope and route version. Imported partitions are checked against their manifest. The runtime matches the report, asset, effective procedure and maintenance records. It compares like measurements against explicit thresholds. Supporting uploads and approved summaries are context. They cannot establish a primary fact on their own.
@@ -62,15 +62,15 @@ The store is authoritative for queued tasks. The worker claims an attempt atomic
 
 | Status | Next step |
 | --- | --- |
-| `NEEDS_INPUT» | Confirm the primary record, asset, units and current procedure. |
-| `NEEDS_REVIEW» | Inspect unsupported claims, evidence coverage and the verifier's notes. |
-| `FAILED» | Inspect the error, model configuration, capacity and deadline. |
-| `BLOCKED_POLICY» | Resolve the permission or unsupported scope before making a separate authorized request. |
-| `AWAITING_APPROVAL» | Wait for an independent supervisor. No receipt exists at this point. |
-| `CANCELLED» or `EXPIRED» | Check the timeline for a cancellation, rejection or elapsed review window. |
-| `COMPLETED» | Inspect findings. A simulated receipt exists only when a maintenance request was approved. |
+| `NEEDS_INPUT` | Confirm the primary record, asset, units and current procedure. |
+| `NEEDS_REVIEW` | Inspect unsupported claims, evidence coverage and the verifier's notes. |
+| `FAILED` | Inspect the error, model configuration, capacity and deadline. |
+| `BLOCKED_POLICY` | Resolve the permission or unsupported scope before making a separate authorized request. |
+| `AWAITING_APPROVAL` | Wait for an independent supervisor. No receipt exists at this point. |
+| `CANCELLED` or `EXPIRED` | Check the timeline for a cancellation, rejection or elapsed review window. |
+| `COMPLETED` | Inspect findings. A simulated receipt exists only when a maintenance request was approved. |
 
-An initiating user with current access can revise unresolved attempts, preserving the purpose, or run an eligible finished case again. Both operations create new task and trace IDs. Frontend submissions use an `Idempotency-Key» to handle uncertain delivery of an identical request.
+An initiating user with current access can revise unresolved attempts, preserving the purpose, or run an eligible finished case again. Both operations create new task and trace IDs. Frontend submissions use an `Idempotency-Key` to handle uncertain delivery of an identical request.
 
 ## Pilot measures and evolution
 
@@ -80,9 +80,9 @@ The [Evolution Lab](../backend/app/services/evolution.py) ties changes to prior 
 
 ## Optional sandbox
 
-The gateway exposes a bounded numeric calculator locally. `POST /api/v1/tools/sandbox/run» is a separate optional integration for a provisioned goboxd service. `GOBOXD_KILL_SWITCH=true» is the default. The web process does not host a compiler or execute submitted programs.
+The gateway exposes a bounded numeric calculator locally. `POST /api/v1/tools/sandbox/run` is a separate optional integration for a provisioned goboxd service. `GOBOXD_KILL_SWITCH=true` is the default. The web process does not host a compiler or execute submitted programs.
 
-For a private deployment, isolate goboxd on a dedicated host with resource limits, restricted networking and no application or storage credentials. Configure an authenticated HTTPS endpoint via `GOBOXD_BASE_URL» and `GOBOXD_INTERNAL_AUTH_TOKEN». Supply a private CA and the paired client certificate and key paths where required. Register exact reviewed UTF-8 source hashes in `GOBOXD_PROGRAMS» as a JSON map from lowercase SHA-256 digest to `py3», `c» or `cpp». Only then disable the kill switch. Live execution also needs a permitted active task route, valid inputs and the registered language. Restore the kill switch and restart to disable the integration. Neither the sandbox nor the calculator can authorize maintenance.
+For a private deployment, isolate goboxd on a dedicated host with resource limits, restricted networking and no application or storage credentials. Configure an authenticated HTTPS endpoint via `GOBOXD_BASE_URL` and `GOBOXD_INTERNAL_AUTH_TOKEN`. Supply a private CA and the paired client certificate and key paths where required. Register exact reviewed UTF-8 source hashes in `GOBOXD_PROGRAMS` as a JSON map from lowercase SHA-256 digest to `py3`, `c` or `cpp`. Only then disable the kill switch. Live execution also needs a permitted active task route, valid inputs and the registered language. Restore the kill switch and restart to disable the integration. Neither the sandbox nor the calculator can authorize maintenance.
 
 ## Code map
 
