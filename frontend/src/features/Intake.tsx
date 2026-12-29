@@ -139,7 +139,7 @@ function RequestEditor({records}:{records:Catalogue}) {
     <aside className="stack">
       <Panel title="Request scope" className="intake-side">
         <Meta items={[['Identity',user.display_name],['Role',label(user.roles[0])],['Project',user.attributes.project],['Clearance',label(user.attributes.clearance)],['Asset',selected?.asset_id||'From prompt'],['Model',model?<code>{model.model||label(model.provider)}</code>:'Checking…']]}/>
-        {model && <div className="scope-tip"><ShieldCheck size={18}/><p>Evidence sent to {label(model.provider)} is limited to {label(model.max_classification).toLowerCase()} clearance or below.</p></div>}
+        {model && <div className="scope-tip"><ShieldCheck size={18}/><p>{model.provider==='rules'?'This run uses evidence rules. No request is sent to a model.':<>The request and selected evidence go to {label(model.provider)}. Keep the request at {label(model.max_classification).toLowerCase()} clearance or below.</>}</p></div>}
       </Panel>
       {offline && <Notice tone="attention">The selected model is unavailable. Check the model service before submitting. <button type="button" className="jump" onClick={runtime.reload}>Check again</button></Notice>}
       {(user.synthetic || runtime.data?.demo) && <Notice tone="neutral">Use synthetic information only.{user.synthetic && ' Demo identities can be accessed by other users of this workspace.'}</Notice>}

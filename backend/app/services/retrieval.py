@@ -112,12 +112,13 @@ def compare_observations(observation, asset):
             )
             continue
         try:
-            if datetime.fromisoformat(item["observed_at"]).tzinfo is None:
+            observed_at = datetime.fromisoformat(item["observed_at"])
+            if observed_at.tzinfo is None:
                 raise ValueError()
         except (KeyError, ValueError, TypeError):
             errors.append(f"A timestamp with a time zone is required for {_metric(metric)}.")
             continue
-        key = (metric, item["observed_at"])
+        key = (metric, observed_at.astimezone(timezone.utc))
         if key in seen:
             errors.append(f"Resolve duplicate readings of {_metric(metric)} at the same time.")
             continue

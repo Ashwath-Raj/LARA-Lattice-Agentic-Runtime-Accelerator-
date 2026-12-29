@@ -4,9 +4,11 @@ import type { Identity, Task } from '../api/domain'
 export const roleLabels:Record<string,string> = {
   operator:'Operator', supervisor:'Supervisor', runtime_admin:'Runtime admin', auditor:'Auditor',
 }
+const productNames:Record<string,string> = {openai:'OpenAI compatible',gemini:'Gemini',anthropic:'Anthropic',vertex:'Vertex AI',ollama:'Ollama',rules:'Evidence rules',sqlite:'SQLite',postgres:'PostgreSQL',s3:'S3',gcs:'Cloud Storage'}
 export function label(value?:string | null) {
   if (!value) return '—'
-  if (roleLabels[value]) return roleLabels[value]
+  if (Object.hasOwn(roleLabels,value)) return roleLabels[value]
+  if (Object.hasOwn(productNames,value)) return productNames[value]
   const words = value.replace(/^[a-z]+:/i, '').replace(/[_-]+/g, ' ').toLowerCase()
   return (words.charAt(0).toUpperCase()+words.slice(1)).replace(/\bsop\b/gi,'SOP').replace(/\brms\b/gi,'RMS')
 }

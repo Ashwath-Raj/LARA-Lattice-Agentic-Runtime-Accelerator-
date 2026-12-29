@@ -78,9 +78,13 @@ def make_plan(
     text = prompt.strip()
     if len(text) < 3:
         raise ValidationError("Provide an operational request")
-    inferred_incident = _identifier(r"\bINC-[A-Z0-9]+\b", text)
-    inferred_inspection = _identifier(r"\bINS-[A-Z0-9]+\b", text)
-    inferred_asset = _identifier(r"\b(?:P|FAN|PUMP|MTR|VALVE|MOTOR)-\d+[A-Z]?\b", text)
+    # A scoped import may use multi-part IDs. Sentence-ending punctuation is
+    # not part of the ID, and a reference inside another ID is not a second asset.
+    prefix = r"(?<![A-Z0-9_.-])"
+    suffix = r"[A-Z0-9]+(?:[_.-]+[A-Z0-9]+)*\b"
+    inferred_incident = _identifier(prefix + "INC-" + suffix, text)
+    inferred_inspection = _identifier(prefix + "INS-" + suffix, text)
+    inferred_asset = _identifier(prefix + r"(?:P|FAN|PUMP|MTR|VALVE|MOTOR)-(?=\d)" + suffix, text)
     if (
         incident_id
         and inferred_incident
