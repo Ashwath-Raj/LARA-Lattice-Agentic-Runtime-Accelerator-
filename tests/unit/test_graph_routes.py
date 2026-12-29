@@ -1,66 +1,46 @@
-import pytest
-from fastapi.testclient import TestClient
-from backend.app.main import app
+BASE = "/api/v1/graph/"
 
-@pytest.fixture
-def client():
-    return TestClient(app)
 
-def test_graph_summary(client):
-    client.post("/api/v1/auth/demo-login", json={"principal_id": "usr_operator_01"})
-    res = client.get("/api/v1/graph/summary")
-    assert res.status_code == 200
-    data = res.json()
-    assert "node_count" in data
-    assert "edge_count" in data
-    assert "version" in data
-    assert data["node_count"] > 0
-    assert data["edge_count"] > 0
+def test_graph_summary_nodes_and_edges(client, login):
+    login()
+    overview = client.get(BASE + "summary").json()
+    nodes = client.get(BASE + "nodes").json()
+    edges = client.get(BASE + "edges").json()
+    assert overview["node_count"] == len(nodes)
+    assert overview["edge_count"] == len(edges)
+    ids = {node["node_id"] for node in nodes}
+    assert "source:vendor-contract" not in ids
+    assert all(edge["source"] in ids and edge["target"] in ids for edge in edges)
+    agents = client.get(BASE + "nodes?type=agent").json()
+    assert agents and all(n["type"] == "agent" for n in agents)
+    assert client.get(BASE + "version").json()["graph_version"] == overview["version"]
 
-def test_graph_nodes_filter(client):
-    client.post("/api/v1/auth/demo-login", json={"principal_id": "usr_operator_01"})
 
-    # Get all nodes
-    res_all = client.get("/api/v1/graph/nodes")
-    assert res_all.status_code == 200
-    all_nodes = res_all.json()
-    assert isinstance(all_nodes, list)
+def test_graph_routes_preview_has_no_task_side_effect(client, login):
+    login()
+    preview = client.post(
+        BASE + "routes/preview",
+        json={
+            "intent": "Review inspection INS-204 for P-204.",
+            "purpose": "inspection_maintenance",
+            "attachments": True,
+        },
+    ).json()
+    assert "source:attachments" in preview["permitted_sources"]
+    assert "source:inspection-register" in preview["permitted_sources"]
+    assert "source:incident-log" not in preview["permitted_sources"]
+    assert client.get("/api/v1/tasks").json() == []
 
-    # Filter by type 'source'
-    res_src = client.get("/api/v1/graph/nodes?type=source")
-    assert res_src.status_code == 200
-    sources = res_src.json()
-    assert isinstance(sources, list)
-    for s in sources:
-        assert s["type"] == "source"
 
-def test_graph_version(client):
-    client.post("/api/v1/auth/demo-login", json={"principal_id": "usr_operator_01"})
-    res = client.get("/api/v1/graph/version")
-    assert res.status_code == 200
-    data = res.json()
-    assert "version" in data
-    assert isinstance(data["version"], int)
-
-def test_graph_routes_preview(client):
-    client.post("/api/v1/auth/demo-login", json={"principal_id": "usr_operator_01"})
-    res = client.post("/api/v1/graph/routes/preview", json={
-        "intent": "Investigate P-204 cavitation",
-        "required_capabilities": ["source.read", "analysis"]
-    })
-    assert res.status_code == 200
-    preview = res.json()
-    assert "route_id" in preview
-    assert "selected_path" in preview
-    assert "score_components" in preview
-    assert preview["principal_id"] == "usr_operator_01"
-
-def test_graph_edges(client):
-    client.post("/api/v1/auth/demo-login", json={"principal_id": "usr_operator_01"})
-    res = client.get("/api/v1/graph/edges")
-    assert res.status_code == 200
-    edges = res.json()
-    assert isinstance(edges, list)
-    for edge in edges:
-        assert "source" in edge
-        assert "target" in edge
+def test_graph_availability_requires_admin_and_current_version(client, login):
+    login()
+    endpoint = BASE + "nodes/source:sop-current/availability"
+    data = {"enabled": False, "graph_version": 1, "reason": "Reviewing the procedure index."}
+    assert client.post(endpoint, json=data).status_code == 403
+    login("admin")
+    assert client.post(endpoint, json=data).json()["graph_version"] == 2
+    assert client.post(endpoint, json=data).status_code == 409
+    login()
+    route = client.post(BASE + "routes/preview", json={"intent": "Investigate INC-204"}).json()
+    assert route["status"] == "BLOCKED"
+    assert "procedure_check" in route["missing_capabilities"]

@@ -1,74 +1,51 @@
 import pytest
-from fastapi.testclient import TestClient
-from backend.app.main import app
-from backend.app.repositories.base import InMemoryRepository
+from pydantic import ValidationError
 
-@pytest.fixture
-def client():
-    return TestClient(app)
+from backend.app.core.config import Settings
 
-def test_readiness_healthy_in_memory(client):
-    """Verify /health/ready returns 200 with all component details in dev/test."""
-    res = client.get("/api/v1/health/ready")
-    assert res.status_code == 200
-    data = res.json()
-    assert data["status"] == "ready"
-    assert "components" in data
 
-    components = data["components"]
-    # Database
-    assert components["database"]["status"] == "ok"
-    # Principals
-    assert components["principals"]["status"] == "ok"
-    assert components["principals"]["count"] > 0
-    # Vertex AI (reported separately)
-    assert components["vertex_ai"]["status"] == "configured"
-    assert components["vertex_ai"]["model"] == "gemini-3.8-flash"
-    assert components["vertex_ai"]["location"] == "global"
-    assert "not consumed by health probes" in components["vertex_ai"]["note"]
-    # Sandbox
-    assert "kill_switch" in components["sandbox"]
+def test_readiness_healthy_in_memory(client, login):
+    login()
+    assert client.get("/health/ready").status_code == 200
+    profile = client.get("/api/v1/health/runtime").json()
+    assert profile["repository"] == "memory"
+    assert profile["model"]["status"] == "rules_only"
+    assert profile["maintenance"] == "simulated"
 
-def test_readiness_fails_when_principals_uninitialized(client, monkeypatch):
-    """Verify /health/ready returns 503 if database is reachable but zero principals are bootstrapped."""
-    from backend.app.repositories import base
-    empty_repo = InMemoryRepository()
-    # Wipe out synthetic principals
-    empty_repo._storage["principals"] = {}
-    monkeypatch.setattr(base, "get_repository", lambda: empty_repo)
 
-    res = client.get("/api/v1/health/ready")
-    assert res.status_code == 503
-    data = res.json()
-    assert data["status"] == "not_ready"
-    assert data["components"]["principals"]["status"] == "uninitialized"
-    assert any("Zero principals provisioned" in err for err in data["errors"])
+def test_readiness_fails_when_principals_uninitialized(client, repo):
+    repo._storage["principals"] = {}
+    assert client.get("/health/ready").status_code == 503
+    assert client.get("/health/live").status_code == 200
 
-def test_readiness_fails_when_database_down(client, monkeypatch):
-    """Verify /health/ready returns 503 if database check throws an exception."""
-    from backend.app.repositories import base
-    class FailingRepo:
-        def get(self, *args, **kwargs):
-            raise ConnectionError("Firestore timeout")
-        def list(self, *args, **kwargs):
-            raise ConnectionError("Firestore timeout")
 
-    monkeypatch.setattr(base, "get_repository", lambda: FailingRepo())
+def test_readiness_fails_when_database_down(client, repo, monkeypatch):
+    def down(*args, **kwargs):
+        raise ConnectionError("private host diagnostic")
 
-    res = client.get("/api/v1/health/ready")
-    assert res.status_code == 503
-    data = res.json()
-    assert data["status"] == "not_ready"
-    assert data["components"]["database"]["status"] == "down"
+    monkeypatch.setattr(repo, "list", down)
+    reply = client.get("/health/ready")
+    assert reply.status_code == 503
+    assert "private host" not in reply.text
 
-def test_readiness_fails_in_production_missing_mandatory_vars(client, monkeypatch):
-    """Verify /health/ready returns 503 in production if mandatory env vars are missing."""
-    from backend.app.core.config import settings
-    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
-    monkeypatch.setattr(settings, "GOOGLE_CLOUD_PROJECT", None)
 
-    res = client.get("/api/v1/health/ready")
-    assert res.status_code == 503
-    data = res.json()
-    assert data["status"] == "not_ready"
-    assert any("GOOGLE_CLOUD_PROJECT required in production" in err for err in data["errors"])
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"SECRET_KEY": None},
+        {"COOKIE_SECURE": False},
+        {"LARA_DEMO": True},
+        {"LARA_REPOSITORY": "memory"},
+    ],
+)
+def test_production_missing_mandatory_controls(invalid):
+    config = dict(
+        ENVIRONMENT="production",
+        LARA_REPOSITORY="sqlite",
+        LARA_MODEL_PROVIDER="rules",
+        LARA_DEMO=False,
+        COOKIE_SECURE=True,
+        SECRET_KEY="z" * 48,
+    )
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, **(config | invalid))
