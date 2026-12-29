@@ -355,23 +355,16 @@ export function AppShell({
             )}
             <button
               className="search-trigger"
-              aria-label={'Search workspace ' + shortcut}
               aria-keyshortcuts="Control+k Meta+k"
               onClick={() => setPopup('search')}
             >
               <Search size={17} />
-              <span>Search workspace</span>
-              <kbd>{shortcut}</kbd>
+              <span>Search workspace</span> <kbd>{shortcut}</kbd>
             </button>
-            <button
-              type="button"
-              className="account"
-              aria-label={'Account · ' + user.display_name + ' ' + label(user.roles[0])}
-              onClick={() => setPopup('account')}
-            >
+            <button type="button" className="account" onClick={() => setPopup('account')}>
               <Avatar user={user} />
               <span>
-                <strong>{user.display_name}</strong>
+                <span className="sr">Account ·</span> <strong>{user.display_name}</strong>{' '}
                 <small>{label(user.roles[0])}</small>
               </span>
               <ChevronDown size={16} />

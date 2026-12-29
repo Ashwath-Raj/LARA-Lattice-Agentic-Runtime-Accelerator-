@@ -485,10 +485,18 @@
   .workspace {
     --inset: 16px;
   }
-  .account > span:not(.avatar),
-  .account > svg,
-  .search-trigger span {
+  .account > svg {
     display: none;
+  }
+  /* Keep the same button names when only their icons fit on screen. */
+  .account > span:not(.avatar),
+  .search-trigger span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .search-trigger {
     background: transparent;
