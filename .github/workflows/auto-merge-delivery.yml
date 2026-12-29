@@ -18,7 +18,7 @@ jobs:
       group: auto-merge-delivery-${{ github.event.workflow_run.head_sha }}
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 4
     permissions:
       actions: write
       contents: read
@@ -29,36 +29,67 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          PR_HINT: ${{ github.event.workflow_run.pull_requests[0].number }}
           SOURCE: ${{ github.event.workflow_run.name }}
         shell: bash
         run: |
           set -euo pipefail
           repo="repos/$GITHUB_REPOSITORY"
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
-          # workflow_run.pull_requests can be empty by the time an auto-merge closes the PR.
-          number=$(gh api "$repo/commits/$HEAD_SHA/pulls" | jq -r '
-            [.[] | select(.base.ref == "main" and .head.sha == env.HEAD_SHA and
-              .head.repo.id == .base.repo.id)] | max_by(.number) | .number // empty')
-          [[ "$number" =~ ^[1-9][0-9]*$ ]] || exit 0
-
-          # Usually CI finishes last. A draft marked ready after green CI can merge
-          # immediately, so the enrollment workflow can also trigger this check.
-          for attempt in {1..15}; do
-            pr=$(gh api "$repo/pulls/$number")
-            if jq -e '.merged' <<< "$pr" > /dev/null; then break; fi
-            if [[ "$SOURCE" != 'Portable CI and delivery' ]] || ! jq -e '
-              .state == "open" and .draft == false and .head.sha == env.HEAD_SHA and
-              .auto_merge.enabled_by.login == "github-actions[bot]"
-            ' <<< "$pr" > /dev/null; then exit 0; fi
-            if [[ "$attempt" == 15 ]]; then
-              echo "PR is still waiting on branch protection."
-              exit 0
+          # GitHub can remove a merged PR from workflow_run.pull_requests before
+          # the commit-to-PR index and the merged_by field have caught up.
+          number=${PR_HINT:-}
+          select_pr() {
+            jq -r '[.[] | select(.base.ref == "main" and .head.sha == env.HEAD_SHA and
+              .head.repo.id == .base.repo.id)] | max_by(.number) | .number // empty'
+          }
+          for attempt in {1..10}; do
+            if [[ "$number" =~ ^[1-9][0-9]*$ ]]; then break; fi
+            if ! number=$(gh api "$repo/commits/$HEAD_SHA/pulls" | select_pr); then
+              echo "Commit lookup is unavailable. Checking the branch instead."
+              number=
             fi
+            if [[ -z "$number" ]]; then
+              number=$(gh api --method GET "$repo/pulls" -f state=all -f base=main \
+                -f head="$GITHUB_REPOSITORY_OWNER:$HEAD_BRANCH" | select_pr)
+            fi
+            if [[ -n "$number" ]]; then break; fi
+            echo "Waiting for the PR associated with $HEAD_SHA (lookup $attempt)."
             sleep 4
           done
-          merged=$(jq -r 'select(.base.ref == "main" and .head.sha == env.HEAD_SHA and
-            .merged_by.login == "github-actions[bot]") | .merge_commit_sha' <<< "$pr")
-          [[ "$merged" =~ ^[0-9a-f]{40}$ ]] || exit 0
+          if [[ ! "$number" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::No matching PR was indexed for $HEAD_SHA. Retry this delivery check."
+            exit 1
+          fi
+          # Enrollment usually finishes before CI. Give immediate merges a short
+          # grace period, then let the CI completion handle a still-open PR.
+          for attempt in {1..20}; do
+            pr=$(gh api "$repo/pulls/$number")
+            if ! jq -e '.base.ref == "main" and .head.sha == env.HEAD_SHA and
+              .head.repo.id == .base.repo.id and .draft == false' <<< "$pr" >/dev/null; then
+              echo "PR #$number no longer matches this ready head."
+              exit 0
+            fi
+            if jq -e '.merged and .merged_by.login and .merge_commit_sha' <<< "$pr" >/dev/null; then break; fi
+            if (( attempt >= 4 )) && [[ "$SOURCE" != 'Portable CI and delivery' ]]; then
+              echo "PR #$number is awaiting CI."
+              exit 0
+            fi
+            if (( attempt >= 4 )) && jq -e '.state == "open" and
+              .auto_merge.enabled_by.login != "github-actions[bot]"' <<< "$pr" >/dev/null; then
+              echo "PR #$number has no pending automatic merge."
+              exit 0
+            fi
+            echo "Waiting for merge status on PR #$number (lookup $attempt)."
+            sleep 4
+          done
+          merged=$(jq -r 'select(.merged and .merged_by.login == "github-actions[bot]") |
+            .merge_commit_sha' <<< "$pr")
+          if [[ ! "$merged" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "PR #$number has no completed bot merge to deliver."
+            exit 0
+          fi
           workflow="$repo/actions/workflows/portable-build.yml"
           runs=$(gh api "$workflow/runs?head_sha=$merged&branch=main" | jq '
             [.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")] | length')
