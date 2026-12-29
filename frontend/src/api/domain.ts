@@ -249,6 +249,7 @@ export interface Approval {
   risk: string
   status: string
   can_decide: boolean
+  approval_blocker?: string
   created_at: string
   expires_at: string
   policy_id: string

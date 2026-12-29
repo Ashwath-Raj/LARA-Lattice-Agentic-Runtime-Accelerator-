@@ -160,6 +160,10 @@ class ApprovalResponse(BaseModel):
     created_at: str
     expires_at: str
     can_decide: bool
+    approval_blocker: str | None = Field(
+        None,
+        description="Reason approval is unavailable on a reviewable draft. Rejection is still possible.",
+    )
     redacted: bool
     work_package: WorkPackage | None = None
     evidence: list[EvidenceItem] | None = None

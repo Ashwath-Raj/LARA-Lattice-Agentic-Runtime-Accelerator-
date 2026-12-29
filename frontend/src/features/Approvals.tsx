@@ -47,6 +47,13 @@ function Decision({ record, done }: { record: Approval; done: () => void }) {
   return (
     <div className="decision-box stack-sm">
       <h3>Supervisor decision</h3>
+      {record.approval_blocker && (
+        <Notice tone="policy">
+          <strong>Approval unavailable</strong>
+          <p>{record.approval_blocker}</p>
+          <p>You can reject this draft and explain what needs to change.</p>
+        </Notice>
+      )}
       <label className="field">
         Reason for your decision
         <textarea
@@ -60,16 +67,18 @@ function Decision({ record, done }: { record: Approval; done: () => void }) {
         <small>At least 8 characters. This reason becomes part of the audit record.</small>
       </label>
       <div className="actions">
-        <Button disabled={reason.trim().length < 8} onClick={() => choose('APPROVE')}>
-          <CheckCircle2 size={17} />
-          Approve simulation
-        </Button>
+        {!record.approval_blocker && (
+          <Button disabled={reason.trim().length < 8} onClick={() => choose('APPROVE')}>
+            <CheckCircle2 size={17} />
+            Approve simulation
+          </Button>
+        )}
         <Button kind="danger" disabled={reason.trim().length < 8} onClick={() => choose('REJECT')}>
           <XCircle size={17} />
           Reject
         </Button>
       </div>
-      {confirm && (
+      {confirm && (!approve || !record.approval_blocker) && (
         <Dialog
           title={approve ? 'Approve simulated submission?' : 'Reject this draft?'}
           onClose={() => {
@@ -212,6 +221,7 @@ function Review({ id }: { id: string }) {
             </details>
             {row.can_decide && pending && (
               <Decision
+                key={row.package_hash + (row.approval_blocker || '')}
                 record={row}
                 done={() => {
                   detail.reload()

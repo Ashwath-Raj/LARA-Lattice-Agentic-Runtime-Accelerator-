@@ -5159,6 +5159,18 @@
             "type": "boolean",
             "title": "Can Decide"
           },
+          "approval_blocker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Blocker",
+            "description": "Reason approval is unavailable on a reviewable draft. Rejection is still possible."
+          },
           "redacted": {
             "type": "boolean",
             "title": "Redacted"

@@ -8,7 +8,7 @@ from backend.app.services.highways import HighwayResolver
 from backend.app.services.identity import IdentityService
 from backend.app.services.planning import WorkPlan
 from backend.app.services.policy import PolicyEngine
-from backend.app.services.retrieval import memory_dependencies
+from backend.app.services.retrieval import fingerprint, memory_dependencies
 from backend.app.services.workflow import event, expired, transition
 from backend.app.tools.gateway import ToolGateway
 
@@ -65,6 +65,50 @@ class ApprovalService:
         except ConflictError:
             return self.repo.get(*task_key)
 
+    def _handoff(self, p, record, task):
+        """Use the same read-only preconditions for a preview and a submitted approval."""
+        checks = {}
+        meta_key = ("graph_meta", tenant_key(p.tenant_id, "current"))
+        meta = self.repo.get(*meta_key)
+        if not meta or meta["version"] != task["route"]["graph_version"]:
+            raise ConflictError("Routing changed after this draft. Request a new investigation.")
+        checks[meta_key] = meta
+        checks.update(memory_dependencies(self.repo, p, task))
+        for identifier in (p.principal_id, task["created_by"]):
+            principal_key = ("principals", identifier)
+            checks[principal_key] = self.repo.get(*principal_key)
+        identity = IdentityService(self.repo)
+        owner = identity.get_principal(task["created_by"])
+        supervisor = identity.get_principal(p.principal_id)
+        if (
+            not owner
+            or not supervisor
+            or supervisor.model_dump() != p.model_dump()
+            or owner.credential_version != task["credential_version"]
+            or not can_read_work(owner, task)
+            or self.policy.evaluate(
+                owner, record["action"], "tool:maintenance-request", task["purpose"]
+            ).decision
+            != "REQUIRE_APPROVAL"
+        ):
+            raise PolicyDeniedError("The originating work scope changed")
+        route = HighwayResolver(self.repo).resolve_routes(
+            p, task["task_id"], plan=WorkPlan.model_validate(task["plan"])
+        )
+        if (
+            route["status"] != "RESOLVED"
+            or "tool:maintenance-request" not in route["permitted_tools"]
+            or project_task(self.repo, p, task).get("redacted")
+            or project_task(self.repo, owner, task).get("redacted")
+        ):
+            raise PolicyDeniedError("The current policy does not permit this handoff")
+        if (
+            task["result"]["verification"]["verification_status"] != "PASSED"
+            or fingerprint(task["result"]["work_package"]) != record["package_hash"]
+        ):
+            raise ConflictError("The verified draft changed. Request a new investigation.")
+        return route, checks
+
     def view(self, p, approval_id, *, detail=True):
         record, task = self._pair(p, approval_id)
         readable = can_read_work(p, task) and not project_task(self.repo, p, task).get("redacted")
@@ -90,6 +134,13 @@ class ApprovalService:
             out["work_package"] = task["result"]["work_package"]
             out["evidence"] = task["result"]["retrieved_evidence"]
             out["verification"] = task["result"]["verification"]
+            if can_decide:
+                try:
+                    self._handoff(p, record, task)
+                except (PolicyDeniedError, ConflictError) as exc:
+                    # A stale draft can still be rejected. The decision endpoint
+                    # repeats the checks and commits against its own snapshot.
+                    out["approval_blocker"] = exc.message
         return out
 
     def list(self, p):
@@ -162,42 +213,8 @@ class ApprovalService:
             )
         ]
         if allowed:
-            meta_key = ("graph_meta", tenant_key(p.tenant_id, "current"))
-            meta = self.repo.get(*meta_key)
-            if not meta or meta["version"] != task["route"]["graph_version"]:
-                raise ConflictError(
-                    "Routing changed after this draft. Request a new investigation."
-                )
-            checks[meta_key] = meta
-            checks.update(memory_dependencies(self.repo, p, task))
-            for identifier in (p.principal_id, task["created_by"]):
-                principal_key = ("principals", identifier)
-                checks[principal_key] = self.repo.get(*principal_key)
-            identity = IdentityService(self.repo)
-            owner = identity.get_principal(task["created_by"])
-            supervisor = identity.get_principal(p.principal_id)
-            if (
-                not owner
-                or not supervisor
-                or supervisor.model_dump() != p.model_dump()
-                or owner.credential_version != task["credential_version"]
-                or not can_read_work(owner, task)
-                or self.policy.evaluate(
-                    owner, record["action"], "tool:maintenance-request", task["purpose"]
-                ).decision
-                != "REQUIRE_APPROVAL"
-            ):
-                raise PolicyDeniedError("The originating work scope changed")
-            route = HighwayResolver(self.repo).resolve_routes(
-                p, task["task_id"], plan=WorkPlan.model_validate(task["plan"])
-            )
-            if (
-                route["status"] != "RESOLVED"
-                or "tool:maintenance-request" not in route["permitted_tools"]
-                or project_task(self.repo, p, task).get("redacted")
-                or project_task(self.repo, owner, task).get("redacted")
-            ):
-                raise PolicyDeniedError("The current policy does not permit this handoff")
+            route, dependencies = self._handoff(p, record, task)
+            checks.update(dependencies)
             receipt = self.tools.simulated_submission(task, record, p, reason)
             result["simulated_maintenance_execution"] = receipt
             writes["maintenance_requests", receipt["request_id"]] = receipt
@@ -227,6 +244,11 @@ class ApprovalService:
                 ]
             )
         else:
+            reviewer_key = ("principals", p.principal_id)
+            checks[reviewer_key] = self.repo.get(*reviewer_key)
+            current = IdentityService(self.repo).get_principal(p.principal_id)
+            if not current or current.model_dump() != p.model_dump():
+                raise PolicyDeniedError("The reviewer account changed. Sign in again.")
             updated, stop = transition(
                 self.audit, task, "CANCELLED", actor=p.principal_id, result=result
             )

@@ -4,7 +4,7 @@ import App from '../App'
 import { runtime, operator, supervisor, admin } from '../test/runtime'
 import type { Approval } from '../api/domain'
 
-function review(canDecide: boolean) {
+function review(canDecide: boolean, blocker?: string) {
   history.replaceState(null, '', '/app/approvals?id=approval_1')
   const row: Approval = {
     approval_id: 'approval_1',
@@ -18,6 +18,7 @@ function review(canDecide: boolean) {
     risk: 'HIGH',
     status: 'PENDING',
     can_decide: canDecide,
+    approval_blocker: blocker,
     created_at: '2026-01-01T00:00:00Z',
     expires_at: '2036-01-01T00:00:00Z',
     policy_id: 'review-policy',
@@ -36,6 +37,13 @@ it('does not offer the requester a decision', async () => {
   render(<App />)
   expect(await screen.findByText(/different supervisor must decide/)).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Approve simulation' })).toBeNull()
+})
+it('offers rejection without approval when a verified draft is stale', async () => {
+  review(true, 'Routing changed after this draft.')
+  render(<App />)
+  expect(await screen.findByText('Routing changed after this draft.')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Approve simulation' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled()
 })
 it('requires a reason and confirmation before sending a supervisor decision', async () => {
   const calls = review(true)
