@@ -1,6 +1,7 @@
 """Build a portable ZIP from a committed revision, without using the live workspace."""
 
 import argparse
+import json
 import os
 import stat
 import subprocess
@@ -86,6 +87,24 @@ def package(destination: Path) -> None:
             raise ValueError("The workbench build is incomplete")
         (checkout / "REVISION").write_text(revision + "\n", encoding="ascii")
         files["REVISION"] = 0o644
+        manifest = {
+            "product": "LARA — Lattice Agentic Runtime Accelerator",
+            "edition": "portable",
+            "revision": revision,
+            "files": [
+                {
+                    "path": name,
+                    "bytes": (checkout / name).stat().st_size,
+                    "sha256": sha256((checkout / name).read_bytes()).hexdigest(),
+                }
+                for name in sorted(files)
+                if name != "MANIFEST.json"
+            ],
+        }
+        (checkout / "MANIFEST.json").write_text(
+            json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+        files["MANIFEST.json"] = 0o644
 
         destination.parent.mkdir(parents=True, exist_ok=True)
         staged = Path(directory) / "release.zip"

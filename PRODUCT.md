@@ -10,8 +10,8 @@ web
 
 - **Frontend**: React, TypeScript, Vite, Bright Lattice CSS and accessible SVG routes.
 - **Backend**: Python, FastAPI.
-- **Data & State Infrastructure**: Firestore Native mode (canonical graph nodes/edges and operational execution state; in-process adjacency for route resolution), Google Cloud Storage (object storage).
-- **Model Intelligence**: Vertex AI Gemini via Google Gen AI SDK in Vertex mode behind a provider-independent adapter contract.
+- **Data and state** use SQLite and private files by default. PostgreSQL, S3-compatible storage, Firestore and Google Cloud Storage are optional adapters. The server maintains a versioned graph index.
+- **Model inference** uses local Ollama by default for native launches. A server-side profile can select OpenAI-compatible chat completions, Gemini, Anthropic or Vertex AI. Explicit rules mode runs without a model. See [deployment](docs/DEPLOYMENT.md).
 
 ## Users
 
@@ -52,8 +52,8 @@ Unlike generic multi-agent frameworks or black-box autonomous chatbots:
   - *Analysis Agent*: Synthesizes evidence, surfaces assumptions, and drafts recommendations.
   - *Verification Agent*: Validates evidence coverage, constraint compliance, and output schema.
 - **Controlled Self-Evolution (`Observe → Diagnose → Propose → Evaluate → Approve`)**: Evaluates candidate prompt/skill modifications against fixed benchmarks with mandatory human administrator sign-off.
-- **Task-Scoped Execution Environments**: Dynamic, time-bound execution envelopes with ephemeral credentials and strict egress filtering.
-- **Comprehensive Audit Tracing**: Immutable event logging (`execution_id`, principal, tenant, route, agent versions, tool calls, policy decisions, verification results).
+- **Task authority** expires at a deadline and restricts each specialist to its assigned resources. The optional [sandbox](docs/RUNTIME.md#optional-sandbox) requires a separately isolated host. Its network and resource limits must be enforced there.
+- **Audit history** is append-only through the application. Events carry task and trace IDs, actor, tenant, route and execution details. Administrators of the underlying database remain a separate trust boundary.
 
 ### Constraints & Invariants
 - **No Physical Actuation**: No direct writes to live production machinery, SCADA, or physical control systems; external actions are simulated and require explicit supervisor approval.
@@ -80,11 +80,9 @@ Unlike generic multi-agent frameworks or black-box autonomous chatbots:
 ## Evidence on Hand
 
 - **Asset Reference Pack**: Full suite of clean SVG brand marks (`lara-mark.svg`, `lara-wordmark.svg`, `lara-palette.svg`, `lara-hero-art.svg`), 10 capability icons (`agent`, `approval`, `audit`, `evolution`, `graph`, `memory`, `model`, `policy`, `sandbox`, `tool`), 9 detailed architecture diagrams, and `lattice-grid.svg`.
-- **Authoritative Specifications**:
-  - `docs/LARA_PROTOTYPE_SCOPE_AND_TECHNICAL_SPEC.md` (2,490-line locked implementation spec).
-  - `docs/WORKFLOWS.md` (Detailed state machines and execution lifecycles).
-  - `docs/DESIGN_LANGUAGE.md` (Visual grammar and color semantic definitions).
-  - `tokens/lara-design-tokens.json` & `styles/lara-theme.css`.
+- [Runtime and review workflow](docs/RUNTIME.md) and [workspace import guide](docs/WORKSPACES.md).
+- [Bright Lattice workbench design](docs/WORKBENCH_DESIGN.md), [visual vocabulary](docs/DESIGN_LANGUAGE.md), [design tokens](tokens/lara-design-tokens.json) and [application CSS](frontend/src/styles/tokens.css).
+- [Original project specifications](docs/README.md#original-design-and-project-history) preserve the buildathon plans.
 - **Visual Golden**: `references/provided-visual-reference.png`.
 
 ## Product Principles
