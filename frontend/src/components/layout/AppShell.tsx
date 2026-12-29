@@ -262,6 +262,7 @@ export function AppShell({
   const runtime = useQuery<Runtime>('/health/runtime', { poll: 60000 })
   const approvals = useQuery<Approval[]>('/approvals', { poll: 30000 })
   const [popup, setPopup] = useState<Popup>()
+  const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'
   const [compact, setCompact] = useState(compactPreference)
   function toggleRail() {
     setCompact(!compact)
@@ -354,22 +355,16 @@ export function AppShell({
             )}
             <button
               className="search-trigger"
-              aria-label="Search workspace"
+              aria-keyshortcuts="Control+k Meta+k"
               onClick={() => setPopup('search')}
             >
               <Search size={17} />
-              <span>Search workspace</span>
-              <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>
+              <span>Search workspace</span> <kbd>{shortcut}</kbd>
             </button>
-            <button
-              type="button"
-              className="account"
-              aria-label={'Account · ' + user.display_name}
-              onClick={() => setPopup('account')}
-            >
+            <button type="button" className="account" onClick={() => setPopup('account')}>
               <Avatar user={user} />
               <span>
-                <strong>{user.display_name}</strong>
+                <span className="sr">Account ·</span> <strong>{user.display_name}</strong>{' '}
                 <small>{label(user.roles[0])}</small>
               </span>
               <ChevronDown size={16} />

@@ -29,7 +29,7 @@ it('keeps a rejected provisioned login on the credentials form', async () => {
 it('does not clear a restored session if sign-out fails on the server', async () => {
   runtime(operator, { '/auth/logout': () => errorResponse('Sign out unavailable', 503) })
   render(<App />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Account · operator user' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Account · operator user Operator' }))
   fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
   expect(await screen.findByText('Sign out unavailable')).toBeVisible()
   expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument()

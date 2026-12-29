@@ -9,6 +9,7 @@
   <a href="https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/download/v2.1.0/LARA-portable.zip"><img src="https://img.shields.io/badge/download-portable%20ZIP-08775C?labelColor=101014" alt="Download LARA 2.1.0 portable ZIP"></a>
   <a href="https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/download/v2.1.0/LARA-linux-amd64.tar.gz"><img src="https://img.shields.io/badge/Docker-linux%2Famd64-036997?logo=docker&amp;logoColor=white&amp;labelColor=101014" alt="Download the LARA 2.1.0 Linux AMD64 Docker image"></a>
   <a href="https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/actions/workflows/portable-build.yml"><img src="https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/actions/workflows/portable-build.yml/badge.svg?branch=main" alt="CI and delivery on main"></a>
+  <a href="https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/actions/workflows/verify-release.yml"><img src="https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/actions/workflows/verify-release.yml/badge.svg" alt="Public download verification"></a>
 </p>
 
 <p align="center">
