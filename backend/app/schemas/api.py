@@ -169,46 +169,6 @@ class GraphSummaryResponse(BaseModel):
     tenant_id: str
 
 
-class ProposalCreateRequest(BaseModel):
-    target_type: str = Field(default="agent_prompt")
-    target_id: str = Field(default="agent:research")
-    trigger_trace_ids: List[str]
-    failure_summary: str
-    change_summary: str
-    candidate_content: str
-
-
-class EvolutionProposalResponse(BaseModel):
-    proposal_id: str
-    target_type: str
-    target_id: str
-    parent_version: str
-    candidate_version: str
-    trigger_trace_ids: List[str]
-    failure_summary: str
-    change_summary: str
-    content_hash: str
-    evaluation_status: str
-    status: str
-    created_by: str
-    created_at: str
-    evaluation_evidence: Optional[Dict[str, Any]] = None
-    approved_by: Optional[str] = None
-    promoted_at: Optional[str] = None
-    rejected_by: Optional[str] = None
-    rejected_at: Optional[str] = None
-    rejection_reason: Optional[str] = None
-
-
-class ProposalRejectRequest(BaseModel):
-    reason: Optional[str] = Field(default=None, max_length=500)
-
-
-class RollbackRequest(BaseModel):
-    target_id: str
-    rollback_to_version: str
-
-
 class SandboxRunRequest(BaseModel):
     language: str
     source: str

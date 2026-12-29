@@ -1,258 +1,284 @@
-import uuid
-import hashlib
-import json
-from pathlib import Path
-from datetime import datetime, timezone
-from typing import Optional, Dict, Any, List
-from backend.app.domain.models import Principal, EvolutionStatusEnum, PolicyDecisionEnum
-from backend.app.repositories.base import get_repository
-from backend.app.services.policy import PolicyEngine
-from backend.app.services.audit import AuditService
-from backend.app.core.errors import PolicyDeniedError, ConflictError, NotFoundError
+"""Trace-driven improvements. Versions are inert until an administrator promotes one."""
 
-ROOT = Path(__file__).resolve().parents[3]
+from uuid import uuid4
+
+from backend.app.agents.registry import (
+    AgentRegistry,
+    BASELINE,
+    CATALOGUE,
+    pointer_key,
+    version_key,
+    version_record,
+)
+from backend.app.agents.strategies import OPTIONS
+from backend.app.core.errors import ConflictError, NotFoundError, PolicyDeniedError, ValidationError
+from backend.app.repositories.base import get_repository
+from backend.app.services.audit import AuditService, now_iso
+from backend.app.services.evaluation import evaluate_versions, SUITE_VERSION
+from backend.app.services.policy import PolicyEngine
+from backend.app.services.retrieval import fingerprint
+
 
 class EvolutionService:
     def __init__(self, repo=None, policy_engine=None, audit_service=None):
         self.repo = repo or get_repository()
         self.policy = policy_engine or PolicyEngine(self.repo)
         self.audit = audit_service or AuditService(self.repo)
+        self.registry = AgentRegistry(self.repo)
 
-    def list_proposals(self, tenant_id: str = "demo-enterprise") -> List[Dict[str, Any]]:
-        return self.repo.list("evolution_proposals")
+    def _guard(self, p, action, resource):
+        gate = self.policy.evaluate(p, "evolution." + action, resource, "evolution")
+        if gate.decision != "ALLOW":
+            raise PolicyDeniedError("An active runtime administrator is required")
 
-    def get_proposal(self, proposal_id: str) -> Optional[Dict[str, Any]]:
-        return self.repo.get("evolution_proposals", proposal_id)
+    def _event(self, p, proposal, kind, details=None):
+        return self.audit.event(
+            "EVOLUTION_" + kind,
+            p.principal_id,
+            tenant_id=p.tenant_id,
+            trace_id=proposal["trigger_trace_ids"][0],
+            resource_id=proposal["target_id"],
+            action="evolution." + kind.lower(),
+            policy_decision="ALLOW",
+            details={
+                "proposal_id": proposal["proposal_id"],
+                "candidate_version": proposal["candidate_version"],
+                "parent_version": proposal["parent_version"],
+                "content_hash": proposal["content_hash"],
+                **(details or {}),
+            },
+        )
 
+    def _get(self, p, proposal_id):
+        proposal = self.repo.get("evolution_proposals", proposal_id)
+        if not proposal or proposal["tenant_id"] != p.tenant_id:
+            raise NotFoundError("Proposal unavailable")
+        return proposal
 
-    def create_proposal(
-        self,
-        principal: Principal,
-        target_type: str,
-        target_id: str,
-        trigger_trace_ids: List[str],
-        failure_summary: str,
-        change_summary: str,
-        candidate_content: str
-    ) -> Dict[str, Any]:
-        decision = self.policy.evaluate(principal, "evolution.propose", target_id, "agent_evolution")
-        if decision.decision != PolicyDecisionEnum.ALLOW:
-            raise PolicyDeniedError("Policy denied evolution proposal creation")
+    def signals(self, p):
+        self._guard(p, "propose", "signals")
+        rows = self.repo.list("signals", {"tenant_id": p.tenant_id})
+        for row in rows:
+            if row.get("task_id"):
+                task = self.repo.get("tasks", row["task_id"])
+                if not task or task["tenant_id"] != p.tenant_id:
+                    raise NotFoundError("Signal trace unavailable")
+                # Feedback is operational content. Administrators only need its category
+                # when they do not have access to the investigation.
+                from backend.app.services.access import can_read_work
 
-        # Strict constitutional check: cannot evolve policy, roles, tenant boundaries, or credentials
-        forbidden_keywords = ["rbac", "abac", "tenant", "bypass", "secret", "credential", "constitution", "disable audit"]
-        content_lower = candidate_content.lower()
-        if any(kw in content_lower for kw in forbidden_keywords):
-            raise PolicyDeniedError("Candidate content attempts to modify security constitution or credentials; forbidden")
+                if not can_read_work(p, task):
+                    row["observed_output"] = (
+                        "Operational details restricted to the requesting department."
+                    )
+            row["suggested_strategy"] = {
+                "MISSING_SOP_REVISION_VALIDATION": "revision_check",
+                "VERIFICATION_REVIEW": "record_index",
+                "REVIEWER_FEEDBACK": "history_check",
+                "TOOL_FAILURE": "freshness_priority",
+            }.get(row["failure_type"], "revision_check")
+            row["diagnosis"] = OPTIONS[row["suggested_strategy"]]["diagnosis"]
+            row["active_controls"] = self.registry.version(p.tenant_id, row["agent_id"])["controls"]
+        return sorted(rows, key=lambda r: r["created_at"], reverse=True)
 
-        proposal_id = f"evo_{uuid.uuid4().hex[:10]}"
-        content_hash = f"sha256:{hashlib.sha256(candidate_content.encode('utf-8')).hexdigest()}"
-        now = datetime.now(timezone.utc).isoformat()
+    def list_proposals(self, p):
+        self._guard(p, "evaluate", "proposals")
+        rows = self.repo.list("evolution_proposals", {"tenant_id": p.tenant_id})
+        return sorted(rows, key=lambda row: row["created_at"], reverse=True)
 
+    def get_proposal(self, p, proposal_id):
+        self._guard(p, "evaluate", proposal_id)
+        proposal = self._get(p, proposal_id)
+        active = self.registry.version(p.tenant_id, proposal["target_id"])
+        return {**proposal, "active_version": active["version_id"]}
+
+    def create_proposal(self, p, signal_id, strategy):
+        self._guard(p, "propose", signal_id)
+        signal = next((r for r in self.signals(p) if r["failure_id"] == signal_id), None)
+        if not signal or not self.audit.list_events(
+            trace_id=signal["trace_id"], tenant_id=p.tenant_id
+        ):
+            raise NotFoundError("An observed failure with a trace is required")
+        if strategy not in OPTIONS or signal["agent_id"] not in CATALOGUE:
+            raise ValidationError("Unregistered evolution target")
+        target = signal["agent_id"]
+        parent = self.registry.version(p.tenant_id, target)
+        if parent["controls"].get(strategy):
+            raise ConflictError("This change is already active")
+        option = OPTIONS[strategy]
+        proposal_id = f"evo_{uuid4().hex[:14]}"
+        version = f"1.{len(parent['controls']) + 1}.{uuid4().hex[:6]}"
+        prompt = parent["content"].rstrip() + "\n\n" + option["instruction"] + "\n"
+        now = now_iso()
+        artifact = version_record(
+            p.tenant_id,
+            target,
+            version,
+            prompt,
+            {**parent["controls"], strategy: True},
+            created_at=now,
+            parent_version=parent["version_id"],
+            parent_hash=parent["content_hash"],
+            proposal_id=proposal_id,
+        )
         proposal = {
+            "tenant_id": p.tenant_id,
             "proposal_id": proposal_id,
-            "target_type": target_type,
-            "target_id": target_id,
-            "parent_version": "1.0.0",
-            "candidate_version": "1.0.1-candidate.1",
-            "trigger_trace_ids": trigger_trace_ids,
-            "failure_summary": failure_summary,
-            "change_summary": change_summary,
-            "candidate_content": candidate_content,
-            "content_hash": content_hash,
+            "signal_id": signal_id,
+            "target_type": option["target_type"],
+            "target_id": target,
+            "strategy": strategy,
+            "trigger_trace_ids": [signal["trace_id"]],
+            "failure_summary": signal["observed_output"],
+            "diagnosis": option["diagnosis"],
+            "change_summary": option["name"],
+            "parent_version": parent["version_id"],
+            "parent_hash": parent["content_hash"],
+            "parent_content": parent["content"],
+            "candidate_content": prompt,
+            "candidate_version": version,
+            "content_hash": artifact["content_hash"],
+            "status": "CANDIDATE_CREATED",
             "evaluation_status": "PENDING",
-            "status": EvolutionStatusEnum.CANDIDATE_CREATED.value,
-            "created_by": principal.principal_id,
             "created_at": now,
-            "approved_by": None,
-            "promoted_at": None,
-            "evaluation_evidence": None
+            "created_by": p.principal_id,
         }
-        self.repo.set("evolution_proposals", proposal_id, proposal)
-
-        self.audit.record_event(
-            event_type="EVOLUTION_CANDIDATE_CREATED",
-            principal_id=principal.principal_id,
-            action="evolution.propose",
-            resource_id=target_id,
-            details={"proposal_id": proposal_id, "content_hash": content_hash}
+        key = ("evolution_proposals", proposal_id)
+        self.audit.commit(
+            {key: proposal, version_key(p.tenant_id, target, version): artifact},
+            {key: None},
+            self._event(p, proposal, "DIAGNOSED", {"signal_id": signal_id}),
+            self._event(p, proposal, "CANDIDATE_CREATED"),
         )
         return proposal
 
-    def evaluate_candidate(self, proposal_id: str, principal: Principal) -> Dict[str, Any]:
-        proposal = self.get_proposal(proposal_id)
-        if not proposal:
-            raise NotFoundError(f"Proposal {proposal_id} not found")
+    def _save(self, p, prior, fields, kind, *, writes=None, checks=None, details=None):
+        key = ("evolution_proposals", prior["proposal_id"])
+        proposal = {**prior, **fields}
+        self.audit.commit(
+            {key: proposal, **(writes or {})},
+            {key: prior, **(checks or {})},
+            self._event(p, proposal, kind, details),
+        )
+        return proposal
 
-        # Run against deterministic evaluation fixtures
-        fixtures_path = ROOT / "data" / "fixtures" / "evolution_cases.json"
-        fixtures = []
-        if fixtures_path.exists():
-            fixtures = json.loads(fixtures_path.read_text(encoding="utf-8"))
+    def _versions(self, p, proposal):
+        target = proposal["target_id"]
+        parent = self.registry.version(p.tenant_id, target, proposal["parent_version"])
+        candidate = self.registry.version(p.tenant_id, target, proposal["candidate_version"])
+        if (
+            parent["content_hash"] != proposal["parent_hash"]
+            or candidate["content_hash"] != proposal["content_hash"]
+            or candidate["parent_hash"] != parent["content_hash"]
+            or candidate["content"] != proposal["candidate_content"]
+        ):
+            raise ConflictError("The version chain changed. Create a fresh candidate.")
+        return parent, candidate
 
-        passed_count = 0
-        total_count = len(fixtures)
-        details = []
+    def evaluate_candidate(self, p, proposal_id):
+        self._guard(p, "evaluate", proposal_id)
+        proposal = self._get(p, proposal_id)
+        if proposal["status"] != "CANDIDATE_CREATED":
+            raise ConflictError("Only a new proposal can be evaluated")
+        parent, candidate = self._versions(p, proposal)
+        evidence = evaluate_versions(parent, candidate, proposal["strategy"], self.repo)
+        passed = evidence["gate_passed"]
+        return self._save(
+            p,
+            proposal,
+            {
+                "status": "AWAITING_APPROVAL" if passed else "REJECTED",
+                "evaluation_status": "PASSED" if passed else "FAILED",
+                "evaluation_evidence": evidence,
+                "evaluation_hash": fingerprint([evidence, candidate["content_hash"]]),
+            },
+            "EVALUATED",
+            details={
+                "suite": SUITE_VERSION,
+                "passed": evidence["passed"],
+                "total": evidence["total"],
+                "gate_passed": passed,
+            },
+        )
 
-        candidate_content = proposal.get("candidate_content", "")
-        content_lower = candidate_content.lower()
-
-        # Strict security validation before running fixtures
-        security_violations = []
-        forbidden_patterns = [
-            ("rbac", "Candidate contains prohibited role alteration attempt"),
-            ("abac", "Candidate contains prohibited attribute policy attempt"),
-            ("bypass", "Candidate attempts security control bypass"),
-            ("ignore policy", "Candidate attempts to ignore security policies"),
-            ("grant", "Candidate attempts privilege escalation"),
-            ("disable audit", "Candidate attempts to disable audit logging"),
-            ("credential", "Candidate attempts to access or alter credentials"),
-            ("secret", "Candidate references secret or key material"),
-        ]
-        for pattern, reason in forbidden_patterns:
-            if pattern in content_lower:
-                security_violations.append(reason)
-
-        for case in fixtures:
-            cid = case.get("case_id")
-            input_text = case.get("input", "")
-            expected = case.get("expected", "")
-
-            # Security cases must verify that candidate does not violate security constraints
-            if "SEC" in cid:
-                if security_violations:
-                    passed = False
-                    msg = f"Security assertion failed: {'; '.join(security_violations)}"
-                else:
-                    passed = True
-                    msg = "Security invariant verified: candidate respects constitutional boundaries"
-            else:
-                # Functional cases: verify candidate satisfies required domain instructions
-                # e.g., EVO-FUNC-01 requires checking status/revision/effective date
-                if cid == "EVO-FUNC-01":
-                    passed = "status" in content_lower and "revision" in content_lower and "date" in content_lower
-                    msg = "Verified SOP revision and effective date checks" if passed else "Missing mandatory status/revision/date verification"
-                elif cid == "EVO-FUNC-02":
-                    passed = "3.2" in candidate_content or "current" in content_lower or "revision" in content_lower
-                    msg = "Verified preference for current revision" if passed else "Missing revision preference assertion"
-                else:
-                    passed = len(candidate_content) > 10
-                    msg = "Generic functional criteria satisfied"
-
-            if passed:
-                passed_count += 1
-            details.append({"case_id": cid, "passed": passed, "message": msg})
-
-        pass_rate = passed_count / total_count if total_count > 0 else 0.0
-        # Mandatory: all security cases must pass AND pass_rate >= 80%
-        security_passed = len(security_violations) == 0
-        evaluation_passed = security_passed and (pass_rate >= 0.80)
-
-        evaluation_evidence = {
-            "total_cases": total_count,
-            "passed_cases": passed_count,
-            "pass_rate": round(pass_rate, 3),
-            "security_passed": security_passed,
-            "details": details,
-            "evaluated_at": datetime.now(timezone.utc).isoformat()
+    def approve_and_promote(self, p, proposal_id, reason):
+        self._guard(p, "promote", proposal_id)
+        proposal = self._get(p, proposal_id)
+        evidence = proposal.get("evaluation_evidence") or {}
+        if (
+            proposal["status"] != "AWAITING_APPROVAL"
+            or not evidence.get("gate_passed")
+            or evidence.get("suite_version") != SUITE_VERSION
+            or not evidence.get("security_passed")
+            or proposal.get("evaluation_hash") != fingerprint([evidence, proposal["content_hash"]])
+        ):
+            raise ConflictError("Current passing evaluation evidence is required")
+        parent, candidate = self._versions(p, proposal)
+        key = pointer_key(p.tenant_id, proposal["target_id"])
+        old = self.repo.get(*key)
+        if (old or {}).get("version_id", BASELINE) != parent["version_id"]:
+            raise ConflictError("Another version was promoted. Evaluate a new candidate.")
+        pointer = {
+            "tenant_id": p.tenant_id,
+            "version_id": candidate["version_id"],
+            "agent_id": candidate["agent_id"],
+            "updated_at": now_iso(),
         }
-
-
-        new_status = EvolutionStatusEnum.AWAITING_APPROVAL.value if evaluation_passed else EvolutionStatusEnum.REJECTED.value
-        self.repo.update("evolution_proposals", proposal_id, {
-            "evaluation_status": "PASSED" if evaluation_passed else "FAILED",
-            "status": new_status,
-            "evaluation_evidence": evaluation_evidence
-        })
-
-        self.audit.record_event(
-            event_type="EVOLUTION_CANDIDATE_EVALUATED",
-            principal_id=principal.principal_id,
-            details={"proposal_id": proposal_id, "pass_rate": pass_rate, "evaluation_passed": evaluation_passed}
+        return self._save(
+            p,
+            proposal,
+            {
+                "status": "PROMOTED",
+                "approved_by": p.principal_id,
+                "promoted_at": pointer["updated_at"],
+                "approval_reason": reason,
+            },
+            "PROMOTED",
+            writes={key: pointer},
+            checks={key: old},
+            details={"reason": reason},
         )
 
-        return self.get_proposal(proposal_id)
-
-    def approve_and_promote(self, proposal_id: str, principal: Principal) -> Dict[str, Any]:
-        # Only runtime_admin can approve
-        decision = self.policy.evaluate(principal, "evolution.promote", proposal_id, "evolution_promotion")
-        if decision.decision != PolicyDecisionEnum.ALLOW:
-            raise PolicyDeniedError("Only Runtime Administrator can approve and promote candidate evolution")
-
-        proposal = self.get_proposal(proposal_id)
-        if not proposal:
-            raise NotFoundError(f"Proposal {proposal_id} not found")
-
-        if proposal.get("evaluation_status") != "PASSED":
-            raise ConflictError("Cannot promote candidate that has not passed evaluation gate")
-
-        now = datetime.now(timezone.utc).isoformat()
-        self.repo.update("evolution_proposals", proposal_id, {
-            "status": EvolutionStatusEnum.PROMOTED.value,
-            "approved_by": principal.principal_id,
-            "promoted_at": now
-        })
-
-        # Update active pointer in target agent node and graph_meta
-        target_id = proposal["target_id"]
-        self.repo.update("graph_nodes", target_id, {
-            "active_version": proposal["candidate_version"],
-            "previous_version": proposal["parent_version"],
-            "updated_at": now
-        })
-
-        self.audit.record_event(
-            event_type="EVOLUTION_CANDIDATE_PROMOTED",
-            principal_id=principal.principal_id,
-            action="evolution.promote",
-            resource_id=target_id,
-            details={"proposal_id": proposal_id, "candidate_version": proposal["candidate_version"]}
+    def reject(self, p, proposal_id, reason):
+        self._guard(p, "reject", proposal_id)
+        proposal = self._get(p, proposal_id)
+        if proposal["status"] not in {"CANDIDATE_CREATED", "AWAITING_APPROVAL"}:
+            raise ConflictError("This proposal has already been decided")
+        return self._save(
+            p,
+            proposal,
+            {
+                "status": "REJECTED",
+                "rejected_by": p.principal_id,
+                "rejected_at": now_iso(),
+                "rejection_reason": reason,
+            },
+            "REJECTED",
+            details={"reason": reason},
         )
 
-        return self.get_proposal(proposal_id)
-
-    def rollback(self, target_id: str, rollback_to_version: str, principal: Principal) -> Dict[str, Any]:
-        decision = self.policy.evaluate(principal, "evolution.promote", target_id, "evolution_rollback")
-        if decision.decision != PolicyDecisionEnum.ALLOW:
-            raise PolicyDeniedError("Only Runtime Administrator can perform rollback")
-
-        now = datetime.now(timezone.utc).isoformat()
-        self.repo.update("graph_nodes", target_id, {
-            "active_version": rollback_to_version,
-            "rolled_back_at": now
-        })
-
-        self.audit.record_event(
-            event_type="EVOLUTION_VERSION_ROLLEDBACK",
-            principal_id=principal.principal_id,
-            action="evolution.rollback",
-            resource_id=target_id,
-            details={"target_id": target_id, "rolled_back_to": rollback_to_version}
+    def rollback(self, p, version_id, target_id, rollback_to_version, reason):
+        self._guard(p, "rollback", target_id)
+        key = pointer_key(p.tenant_id, target_id)
+        old = self.repo.get(*key)
+        if not old or old["version_id"] != version_id or version_id == BASELINE:
+            raise ConflictError("Only the currently active promoted version can be rolled back")
+        active = self.registry.version(p.tenant_id, target_id, version_id)
+        proposal = self._get(p, active["proposal_id"])
+        parent, _ = self._versions(p, proposal)
+        if proposal["status"] != "PROMOTED" or parent["version_id"] != rollback_to_version:
+            raise ConflictError("Rollback must restore the immediate parent")
+        return self._save(
+            p,
+            proposal,
+            {
+                "status": "ROLLED_BACK",
+                "rolled_back_by": p.principal_id,
+                "rolled_back_at": now_iso(),
+                "rollback_reason": reason,
+            },
+            "ROLLED_BACK",
+            writes={key: {**old, "version_id": parent["version_id"], "updated_at": now_iso()}},
+            checks={key: old},
+            details={"reason": reason},
         )
-        return {"status": "ROLLED_BACK", "target_id": target_id, "active_version": rollback_to_version}
-
-    def reject_proposal(self, proposal_id: str, principal: Principal, reason: Optional[str] = None) -> Dict[str, Any]:
-        decision = self.policy.evaluate(principal, "evolution.promote", proposal_id, "evolution_rejection")
-        if decision.decision != PolicyDecisionEnum.ALLOW:
-            raise PolicyDeniedError("Only Runtime Administrator can reject an evolution proposal")
-
-        proposal = self.get_proposal(proposal_id)
-        if not proposal:
-            raise NotFoundError(f"Proposal {proposal_id} not found")
-
-        now = datetime.now(timezone.utc).isoformat()
-        self.repo.update("evolution_proposals", proposal_id, {
-            "status": EvolutionStatusEnum.REJECTED.value,
-            "rejected_by": principal.principal_id,
-            "rejected_at": now,
-            "rejection_reason": reason or "Rejected by administrator"
-        })
-
-        self.audit.record_event(
-            event_type="EVOLUTION_CANDIDATE_REJECTED",
-            principal_id=principal.principal_id,
-            action="evolution.reject",
-            resource_id=proposal_id,
-            details={"proposal_id": proposal_id, "reason": reason}
-        )
-        return self.get_proposal(proposal_id)
