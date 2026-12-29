@@ -85,12 +85,14 @@ class TaskResponse(BaseModel):
 
 
 class PolicyRequest(BaseModel):
-    action: str
-    resource_id: str
-    purpose: str
+    principal_id: str | None = Field(None, pattern=r"^[a-zA-Z0-9._-]{1,80}$")
+    action: str = Field(pattern=r"^[a-z_.]{1,80}$")
+    resource_id: str = Field(pattern=r"^[a-zA-Z0-9:._-]{1,140}$")
+    purpose: str = Field(pattern=r"^[a-z_]{1,80}$")
 
 
 class PolicyDecisionResponse(BaseModel):
+    decision_id: str
     decision: PolicyDecisionEnum
     reason_code: str
     policy_id: str

@@ -74,6 +74,7 @@ class Session(BaseModel):
 
 
 class PolicyDecision(BaseModel):
+    decision_id: str = ""
     decision: PolicyDecisionEnum
     reason_code: str
     policy_id: str

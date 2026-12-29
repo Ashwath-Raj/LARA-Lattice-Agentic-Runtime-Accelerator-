@@ -1,65 +1,114 @@
+"""Server-side authorization shared by discovery, delegation, retrieval and tools."""
+
 from datetime import datetime, timezone
-from typing import Optional, Dict, Any, List
-from backend.app.domain.models import Principal, PolicyDecision, PolicyDecisionEnum, ClassificationLevel
-from backend.app.repositories.base import get_repository
+from uuid import uuid4
 
-CLASSIFICATION_HIERARCHY = {
-    ClassificationLevel.PUBLIC: 0,
-    ClassificationLevel.INTERNAL: 1,
-    ClassificationLevel.CONFIDENTIAL: 2,
-    ClassificationLevel.RESTRICTED: 3,
+from backend.app.core.config import settings
+from backend.app.domain.models import Principal, PolicyDecision, PolicyDecisionEnum
+from backend.app.repositories.base import get_repository, tenant_key
+
+LEVELS = {"PUBLIC": 0, "INTERNAL": 1, "CONFIDENTIAL": 2, "RESTRICTED": 3}
+CLEARANCE_MAP = {name.lower(): value for name, value in LEVELS.items()}
+OPERATIONS = {"operator", "supervisor", "runtime_admin"}
+WORK_PURPOSES = {"incident_investigation", "inspection_maintenance"}
+MAINTENANCE = {
+    "maintenance_request.execute",
+    "maintenance_request.create_simulated",
+    "maintenance_request.request",
+    "maintenance_request.approve",
 }
-
-CLEARANCE_MAP = {
-    "public": 0,
-    "internal": 1,
-    "confidential": 2,
-    "restricted": 3,
-}
-
-ROLE_PERMISSIONS: Dict[str, List[str]] = {
-    "operator": [
+ROLE_PERMISSIONS = {
+    "operator": {
         "task.create",
-        "source.read.internal",
-        "agent.execute",
         "tool.calculate",
-        "sandbox.execute",
+        "agent.execute",
         "maintenance_request.request",
-        "evolution.propose",
-        "audit.read.own"
-    ],
-    "supervisor": [
-        "task.create",
-        "source.read.internal",
-        "source.read.confidential",
-        "agent.execute",
-        "tool.calculate",
+        "feedback.submit",
+        "file.upload",
+        "audit.read.own",
         "sandbox.execute",
+    },
+    "supervisor": {
+        "task.create",
+        "tool.calculate",
+        "agent.execute",
         "maintenance_request.request",
         "maintenance_request.approve",
-        "maintenance_request.execute",
-        "evolution.propose",
-        "audit.read.department"
-    ],
-    "runtime_admin": [
-        "task.create",
-        "source.read.internal",
-        "source.read.confidential",
-        "agent.execute",
-        "tool.calculate",
+        "feedback.submit",
+        "file.upload",
+        "audit.read.department",
         "sandbox.execute",
+    },
+    "runtime_admin": {
+        "task.create",
+        "tool.calculate",
+        "agent.execute",
+        "file.upload",
         "evolution.propose",
         "evolution.evaluate",
         "evolution.promote",
+        "evolution.reject",
         "evolution.rollback",
         "graph.configure",
-        "audit.read.full"
-    ],
-    "auditor": [
         "audit.read.full",
-        "source.read.internal",  # only by audit scope
-    ]
+        "sandbox.execute",
+        "feedback.submit",
+    },
+    "auditor": {"audit.read.full"},
 }
+
+
+def entitled(p, action):
+    return any(action in ROLE_PERMISSIONS.get(role, ()) for role in p.roles)
+
+
+def clearance(p):
+    return LEVELS.get(str(p.attributes.get("clearance", "")).upper(), -1)
+
+
+def valid_subject(p):
+    return bool(
+        p
+        and p.principal_id
+        and p.tenant_id
+        and p.roles
+        and clearance(p) >= 1
+        and p.attributes.get("department")
+        and p.attributes.get("project")
+        and p.attributes.get("employment_status") == "active"
+    )
+
+
+def matches_work(p, row):
+    return (
+        p.tenant_id == row.get("tenant_id")
+        and p.attributes.get("department") == row.get("department")
+        and p.attributes.get("project") == row.get("project")
+    )
+
+
+def graph_gate(p, record, purpose):
+    """Neither an edge nor a node can independently confer access."""
+    if not record or record.get("tenant_id") != p.tenant_id:
+        return "UNAVAILABLE"
+    if not set(p.roles).intersection(record.get("allowed_roles") or ()):
+        return "ROLE_NOT_ENTITLED"
+    if purpose not in (record.get("purposes") or ()):
+        return "PURPOSE_MISMATCH"
+    if clearance(p) < LEVELS.get(record.get("classification", "INTERNAL"), 100):
+        return "INSUFFICIENT_SECURITY_CLEARANCE"
+    if "node_id" in record and not record.get("classification"):
+        return "UNKNOWN_CLASSIFICATION"
+    if record.get("project") and record["project"] != p.attributes.get("project"):
+        return "PROJECT_MISMATCH"
+    if record.get("department") and record["department"] != p.attributes.get("department"):
+        return "DEPARTMENT_MISMATCH"
+    if record.get("status") != "ACTIVE" or not record.get("enabled", True):
+        return "RESOURCE_NOT_ACTIVE"
+    if record.get("available") is False:
+        return "UNAVAILABLE"
+    return None
+
 
 class PolicyEngine:
     def __init__(self, repo=None):
@@ -67,273 +116,128 @@ class PolicyEngine:
 
     def evaluate(
         self,
-        principal: Optional[Principal],
+        principal: Principal | None,
         action: str,
         resource_id: str,
         purpose: str,
-        context: Optional[Dict[str, Any]] = None
+        context: dict | None = None,
     ) -> PolicyDecision:
-        now = datetime.now(timezone.utc).isoformat()
-        context = context or {}
+        p, ctx = principal, context or {}
 
-        # 1. Fail closed on missing principal or tenant
-        if not principal or not principal.principal_id:
+        def result(decision, reason, policy_id="POL-BOUNDARY-001"):
             return PolicyDecision(
-                decision=PolicyDecisionEnum.DENY,
-                reason_code="PRINCIPAL_MISSING_FAIL_CLOSED",
-                policy_id="POL-CORE-FAIL-CLOSED",
-                evaluated_at=now,
+                decision=decision,
+                policy_id=policy_id,
+                reason_code=reason,
+                decision_id=f"pdec_{uuid4().hex[:16]}",
+                evaluated_at=datetime.now(timezone.utc).isoformat(),
+                principal_id=p.principal_id if p else None,
                 resource_id=resource_id,
-                action=action
+                action=action,
             )
 
-        # 2. Strict constitutional block on equipment control
+        def deny(reason):
+            return result("DENY", reason)
+
+        if not valid_subject(p):
+            return deny("PRINCIPAL_MISSING_FAIL_CLOSED")
         if action == "equipment.control" or resource_id == "tool:equipment-control":
-            return PolicyDecision(
-                decision=PolicyDecisionEnum.DENY,
-                reason_code="CONSTITUTIONAL_PROHIBITION_NO_PHYSICAL_ACTUATION",
-                policy_id="POL-CONST-001",
-                evaluated_at=now,
-                principal_id=principal.principal_id,
-                resource_id=resource_id,
-                action=action
+            return result(
+                "DENY", "CONSTITUTIONAL_PROHIBITION_NO_PHYSICAL_ACTUATION", "POL-CONST-001"
             )
-
-        # 3. Action-specific policies evaluated before node generic role block
-        if action in ["maintenance_request.execute", "maintenance_request.create_simulated"]:
-            if "auditor" in principal.roles and len(principal.roles) == 1:
-                return PolicyDecision(
-                    decision=PolicyDecisionEnum.DENY,
-                    reason_code="AUDITOR_CANNOT_REQUEST_MAINTENANCE",
-                    policy_id="POL-TOOL-MAINT-AUDITOR",
-                    evaluated_at=now,
-                    principal_id=principal.principal_id,
-                    resource_id=resource_id,
-                    action=action
+        if ctx.get("tenant_id", p.tenant_id) != p.tenant_id:
+            return deny("TENANT_BOUNDARY_MISMATCH")
+        if (
+            not purpose
+            or not resource_id
+            or len(resource_id) > 180
+            or "|" in resource_id
+            or "/" in resource_id
+        ):
+            return deny("INVALID_SCOPE")
+        scope = ctx.get("delegation")
+        if scope is not None:
+            if (
+                scope.tenant_id != p.tenant_id
+                or scope.originating_principal_id != p.principal_id
+                or scope.task_id != ctx.get("task_id")
+                or scope.purpose != purpose
+                or datetime.fromisoformat(scope.expires_at) <= datetime.now(timezone.utc)
+                or (resource_id.startswith("source:") and resource_id not in scope.allowed_sources)
+                or (resource_id.startswith("tool:") and resource_id not in scope.allowed_tools)
+                or (resource_id.startswith("agent:") and resource_id != scope.agent_id)
+            ):
+                return deny("OUTSIDE_DELEGATION")
+        if action in MAINTENANCE:
+            if resource_id != "tool:maintenance-request" or purpose not in WORK_PURPOSES | {
+                "approval"
+            }:
+                return deny("INVALID_ACTION_SCOPE")
+            if not ctx.get("approved"):
+                if action == "maintenance_request.approve" or not entitled(
+                    p, "maintenance_request.request"
+                ):
+                    return deny("REQUEST_NOT_PERMITTED")
+                return result(
+                    "REQUIRE_APPROVAL",
+                    "HIGH_RISK_ACTION_REQUIRES_SUPERVISOR_APPROVAL",
+                    "POL-MAINT-001",
                 )
-            # If not approved, returns REQUIRE_APPROVAL
-            if not context.get("approved"):
-
-                return PolicyDecision(
-                    decision=PolicyDecisionEnum.REQUIRE_APPROVAL,
-                    reason_code="HIGH_RISK_ACTION_REQUIRES_SUPERVISOR_APPROVAL",
-                    policy_id="POL-TOOL-MAINT-001",
-                    evaluated_at=now,
-                    principal_id=principal.principal_id,
-                    resource_id=resource_id,
-                    action=action
-                )
-            # Separation of duties: requester cannot be approver
-            if context.get("requested_by") == principal.principal_id:
-                return PolicyDecision(
-                    decision=PolicyDecisionEnum.DENY,
-                    reason_code="SEPARATION_OF_DUTIES_VIOLATION_SELF_APPROVAL",
-                    policy_id="POL-APPROVAL-SOD",
-                    evaluated_at=now,
-                    principal_id=principal.principal_id,
-                    resource_id=resource_id,
-                    action=action
-                )
-            if "supervisor" not in principal.roles and "runtime_admin" not in principal.roles:
-                return PolicyDecision(
-                    decision=PolicyDecisionEnum.DENY,
-                    reason_code="ONLY_SUPERVISOR_CAN_APPROVE_MAINTENANCE",
-                    policy_id="POL-APPROVAL-ROLE",
-                    evaluated_at=now,
-                    principal_id=principal.principal_id,
-                    resource_id=resource_id,
-                    action=action
-                )
-            return PolicyDecision(
-                decision=PolicyDecisionEnum.ALLOW,
-                reason_code="APPROVED_BY_AUTHORIZED_SUPERVISOR",
-                policy_id="POL-TOOL-MAINT-001",
-                evaluated_at=now,
-                principal_id=principal.principal_id,
-                resource_id=resource_id,
-                action=action
+            if not ctx.get("requested_by") or ctx["requested_by"] == p.principal_id:
+                return deny("SEPARATION_OF_DUTIES_VIOLATION_SELF_APPROVAL")
+            if not entitled(p, "maintenance_request.approve") or not matches_work(p, ctx):
+                return deny("SUPERVISOR_SCOPE_REQUIRED")
+            return result("ALLOW", "APPROVED_BY_AUTHORIZED_SUPERVISOR", "POL-MAINT-001")
+        if action in {"task.create", "file.upload", "feedback.submit"}:
+            if not entitled(p, action) or purpose not in WORK_PURPOSES:
+                return deny("TASK_ROLE_OR_PURPOSE_DENIED")
+            return result(
+                "ALLOW",
+                "PERMITTED_TASK_CREATION" if action == "task.create" else "ROLE_PERMISSION_GRANTED",
             )
-
-        # 4. Check node attributes if resource is a graph node
-        node = self.repo.get("graph_nodes", resource_id)
-        if node:
-
-            # Tenant boundary match
-            if node.get("tenant_id") != principal.tenant_id:
-                return PolicyDecision(
-                    decision=PolicyDecisionEnum.DENY,
-                    reason_code="TENANT_BOUNDARY_MISMATCH",
-                    policy_id="POL-TENANT-001",
-                    evaluated_at=now,
-                    principal_id=principal.principal_id,
-                    resource_id=resource_id,
-                    action=action
-                )
-
-            # Node status active
-            if node.get("status") != "ACTIVE":
-                return PolicyDecision(
-                    decision=PolicyDecisionEnum.DENY,
-                    reason_code="RESOURCE_NOT_ACTIVE",
-                    policy_id="POL-STATUS-001",
-                    evaluated_at=now,
-                    principal_id=principal.principal_id,
-                    resource_id=resource_id,
-                    action=action
-                )
-
-            # Allowed roles check
-            allowed_roles = node.get("allowed_roles", [])
-            has_role = any(r in allowed_roles for r in principal.roles)
-            if not has_role:
-                return PolicyDecision(
-                    decision=PolicyDecisionEnum.DENY,
-                    reason_code="ROLE_NOT_ENTITLED",
-                    policy_id="POL-RBAC-001",
-                    evaluated_at=now,
-                    principal_id=principal.principal_id,
-                    resource_id=resource_id,
-                    action=action
-                )
-
-            # ABAC Clearance check
-            node_classification = node.get("classification", "INTERNAL")
-            node_level = CLASSIFICATION_HIERARCHY.get(ClassificationLevel(node_classification), 1)
-            user_clearance = principal.attributes.get("clearance", "public").lower()
-            user_clearance_level = CLEARANCE_MAP.get(user_clearance, 0)
-
-            if user_clearance_level < node_level:
-                return PolicyDecision(
-                    decision=PolicyDecisionEnum.DENY,
-                    reason_code="INSUFFICIENT_SECURITY_CLEARANCE",
-                    policy_id="POL-ABAC-CLEARANCE",
-                    evaluated_at=now,
-                    principal_id=principal.principal_id,
-                    resource_id=resource_id,
-                    action=action
-                )
-
-            # If action is read/access on node and passes node checks:
-            if action in ["source.read", "source.access", "tool.access", "agent.execute", "workflow.access"]:
-                return PolicyDecision(
-                    decision=PolicyDecisionEnum.ALLOW,
-                    reason_code="ROLE_AND_ATTRIBUTES_MATCH",
-                    policy_id="POL-NODE-ACCESS-001",
-                    evaluated_at=now,
-                    principal_id=principal.principal_id,
-                    resource_id=resource_id,
-                    action=action
-                )
-
-        # 4. Action-specific policies
-        if action == "task.create":
-            if "auditor" in principal.roles and len(principal.roles) == 1:
-                return PolicyDecision(
-                    decision=PolicyDecisionEnum.DENY,
-                    reason_code="AUDITOR_CANNOT_CREATE_TASKS",
-                    policy_id="POL-TASK-CREATE-001",
-                    evaluated_at=now,
-                    principal_id=principal.principal_id,
-                    resource_id=resource_id,
-                    action=action
-                )
-            return PolicyDecision(
-                decision=PolicyDecisionEnum.ALLOW,
-                reason_code="PERMITTED_TASK_CREATION",
-                policy_id="POL-TASK-CREATE-001",
-                evaluated_at=now,
-                principal_id=principal.principal_id,
-                resource_id=resource_id,
-                action=action
-            )
-
-        if action == "maintenance_request.execute":
-            # Requires approval if not already approved
-            if not context.get("approved"):
-                return PolicyDecision(
-                    decision=PolicyDecisionEnum.REQUIRE_APPROVAL,
-                    reason_code="HIGH_RISK_ACTION_REQUIRES_SUPERVISOR_APPROVAL",
-                    policy_id="POL-TOOL-MAINT-001",
-                    evaluated_at=now,
-                    principal_id=principal.principal_id,
-                    resource_id=resource_id,
-                    action=action
-                )
-            # Separation of duties: requester cannot be approver
-            if context.get("requested_by") == principal.principal_id:
-                return PolicyDecision(
-                    decision=PolicyDecisionEnum.DENY,
-                    reason_code="SEPARATION_OF_DUTIES_VIOLATION_SELF_APPROVAL",
-                    policy_id="POL-APPROVAL-SOD",
-                    evaluated_at=now,
-                    principal_id=principal.principal_id,
-                    resource_id=resource_id,
-                    action=action
-                )
-            if "supervisor" not in principal.roles and "runtime_admin" not in principal.roles:
-                return PolicyDecision(
-                    decision=PolicyDecisionEnum.DENY,
-                    reason_code="ONLY_SUPERVISOR_CAN_APPROVE_MAINTENANCE",
-                    policy_id="POL-APPROVAL-ROLE",
-                    evaluated_at=now,
-                    principal_id=principal.principal_id,
-                    resource_id=resource_id,
-                    action=action
-                )
-            return PolicyDecision(
-                decision=PolicyDecisionEnum.ALLOW,
-                reason_code="APPROVED_BY_AUTHORIZED_SUPERVISOR",
-                policy_id="POL-TOOL-MAINT-001",
-                evaluated_at=now,
-                principal_id=principal.principal_id,
-                resource_id=resource_id,
-                action=action
-            )
-
-        if action == "evolution.promote":
-            if "runtime_admin" not in principal.roles:
-                return PolicyDecision(
-                    decision=PolicyDecisionEnum.DENY,
-                    reason_code="ONLY_RUNTIME_ADMIN_CAN_PROMOTE",
-                    policy_id="POL-EVO-PROMOTE-001",
-                    evaluated_at=now,
-                    principal_id=principal.principal_id,
-                    resource_id=resource_id,
-                    action=action
-                )
-            return PolicyDecision(
-                decision=PolicyDecisionEnum.ALLOW,
-                reason_code="ADMIN_PROMOTION_PERMITTED",
-                policy_id="POL-EVO-PROMOTE-001",
-                evaluated_at=now,
-                principal_id=principal.principal_id,
-                resource_id=resource_id,
-                action=action
-            )
-
-        # 5. Generic RBAC check
-        user_perms = []
-        for r in principal.roles:
-            user_perms.extend(ROLE_PERMISSIONS.get(r, []))
-
-        if action in user_perms:
-            return PolicyDecision(
-                decision=PolicyDecisionEnum.ALLOW,
-                reason_code="ROLE_PERMISSION_GRANTED",
-                policy_id="POL-RBAC-GENERIC",
-                evaluated_at=now,
-                principal_id=principal.principal_id,
-                resource_id=resource_id,
-                action=action
-            )
-
-        return PolicyDecision(
-            decision=PolicyDecisionEnum.DENY,
-            reason_code="NO_MATCHING_ALLOW_RULE_FAIL_CLOSED",
-            policy_id="POL-DEFAULT-DENY",
-            evaluated_at=now,
-            principal_id=principal.principal_id,
-            resource_id=resource_id,
-            action=action
-        )
-
+        if action.startswith("evolution.") or action == "graph.configure":
+            if not entitled(p, action) or purpose not in {"evolution", "administration"}:
+                return deny("RUNTIME_ADMIN_REQUIRED")
+            return result("ALLOW", "ADMIN_ACTION_PERMITTED", "POL-ADMIN-001")
+        if action == "sandbox.execute":
+            if (
+                settings.GOBOXD_KILL_SWITCH
+                or not entitled(p, action)
+                or purpose != "task_code_execution"
+            ):
+                return deny("SANDBOX_EXECUTION_DENIED")
+            return result("ALLOW", "SCOPED_SANDBOX_ACCESS")
+        if action == "audit.read":
+            if entitled(p, "audit.read.full"):
+                return result("ALLOW", "AUDIT_SCOPE_GRANTED")
+            return result("REDACT", "AUDIT_LIMITED_TO_WORK_SCOPE")
+        if action == "tool.calculate":
+            if resource_id != "tool:calculator-safe" or not entitled(p, action):
+                return deny("TOOL_DENIED")
+            if purpose == "calculation":
+                purpose = "incident_investigation"
+        node = ctx.get("node")
+        if node is None:
+            node = self.repo.get("graph_nodes", tenant_key(p.tenant_id, resource_id))
+        if not node or node.get("node_id") != resource_id:
+            return deny("RESOURCE_NOT_DISCOVERABLE")
+        reason = graph_gate(p, node, purpose)
+        if reason:
+            if reason in {"RESOURCE_NOT_ACTIVE", "UNAVAILABLE"}:
+                return deny(reason)
+            return deny("RESOURCE_NOT_DISCOVERABLE")
+        if scope and LEVELS[node["classification"]] > LEVELS[scope.max_risk_level.value]:
+            return deny("OUTSIDE_DELEGATION")
+        valid_actions = {
+            "source": {"source.read", "source.access"},
+            "workflow": {"workflow.access"},
+            "agent": {"agent.access", "agent.execute"},
+            "skill": {"skill.access"},
+            "tool": {"tool.access", "tool.calculate"},
+            "memory": {"memory.access", "memory.read"},
+        }
+        if action not in valid_actions.get(node.get("type"), ()):
+            return deny("NO_MATCHING_ALLOW_RULE_FAIL_CLOSED")
+        if action == "agent.execute" and not entitled(p, action):
+            return deny("DELEGATION_DENIED")
+        return result(PolicyDecisionEnum.ALLOW, "ROLE_AND_ATTRIBUTES_MATCH", "POL-NODE-ACCESS-001")
