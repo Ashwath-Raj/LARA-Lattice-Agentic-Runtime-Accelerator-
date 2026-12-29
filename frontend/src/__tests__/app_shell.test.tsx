@@ -18,7 +18,7 @@ describe('Workbench shell', () => {
   it('keeps the search results and navigation scoped to a read-only role', async () => {
     runtime(auditor)
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Search workspace' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Search workspace (Ctrl|⌘) K/ }))
     expect(screen.getByLabelText('Search pages and investigations')).toHaveFocus()
     expect(screen.queryByText('Evolution Lab')).not.toBeInTheDocument()
     expect(screen.queryByText('Start investigation')).not.toBeInTheDocument()
