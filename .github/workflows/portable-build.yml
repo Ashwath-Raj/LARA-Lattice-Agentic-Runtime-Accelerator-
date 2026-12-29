@@ -291,3 +291,32 @@ jobs:
             cat LARA-SHA256SUMS.txt
             echo "\`\`\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Hand the signed build to Release LARA
+    needs: deliver
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      # A bot-dispatched build may not emit a downstream workflow_run event.
+      # Explicit dispatch also gives this build a link to the release workflow.
+      - name: Request release processing for this exact run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          head=$(gh api "$repo/git/ref/heads/main" --jq .object.sha)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "A newer main build will process outstanding merges."
+            exit 0
+          fi
+          release=$(jq -n '{ref:"main",inputs:{run_id:env.GITHUB_RUN_ID,verify_only:false}}' |
+            gh api --method POST -H 'X-GitHub-Api-Version: 2026-03-10' \
+              "$repo/actions/workflows/prepare-release.yml/dispatches" --input - --jq .workflow_run_id)
+          [[ "$release" =~ ^[1-9][0-9]*$ ]]
+          echo "[Follow release processing]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$release)" >> "$GITHUB_STEP_SUMMARY"

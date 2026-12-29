@@ -155,3 +155,28 @@ def test_only_exact_successful_main_delivery_is_eligible(monkeypatch, change):
     run.update(change)
     with pytest.raises(ValueError, match="successfully deliver"):
         planner.delivery("a" * 40, "42")
+
+
+@pytest.mark.parametrize("outcome", ["success", "failure", "cancelled"])
+def test_release_waits_for_dispatching_workflow_to_finish(monkeypatch, outcome):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "team/lara")
+    revision = "c" * 40
+    result = {
+        "path": ".github/workflows/portable-build.yml",
+        "head_repository": {"full_name": "team/lara"},
+        "head_branch": "main",
+        "head_sha": revision,
+        "event": "workflow_dispatch",
+        "status": "completed",
+        "conclusion": outcome,
+    }
+    calls = iter([dict(result, status="in_progress", conclusion=None), result])
+    delays = []
+    monkeypatch.setattr(planner, "api", lambda _: next(calls))
+    monkeypatch.setattr(planner.time, "sleep", delays.append)
+    if outcome == "success":
+        assert planner.delivery(revision, "123", wait=True) == "123"
+    else:
+        with pytest.raises(ValueError, match="successfully deliver"):
+            planner.delivery(revision, "123", wait=True)
+    assert delays == [3]
