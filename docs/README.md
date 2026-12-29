@@ -15,6 +15,8 @@
 
 Run commands from the project root. `python3 run.py --build-only» builds the React application and prepares Python packages. To work on the frontend with live reloading, start `python3 run.py --port 8000» in one terminal, then `cd frontend» and `npm run dev» in another. Open [the Vite origin](http://localhost:3000/). The development proxy forwards `/api/v1» to loopback port 8000. Set `LARA_DEV_SERVER» in the Vite shell to change that target.
 
+For local backend development, install `requirements-dev.txt» in `.venv». The development profile includes Ruff and the Python test tools without a cloud SDK. The provider-specific checks use the optional driver packages when present. The default fixtures use a temporary file directory, synthetic data, rules and an in-memory store. The dedicated VM checks are opt-in.
+
 The TypeScript production build writes to `backend/app/static». Use `python3 run.py --build-only» to refresh the source fingerprint. `npm run lint» and `npm run format:check» in `frontend/» check the source tree. Python linting uses the project [Ruff configuration](../pyproject.toml). `scripts/lock_dependencies.sh» refreshes the independent Python lock profiles with uv.
 
 Update typed endpoint schemas alongside the client. Run `.venv/bin/python -m scripts.export_contracts» to regenerate the three public contract files. The exporter uses an isolated, in-memory profile without accessing configured workspaces or model services. The built-in interactive API reference is available at `/docs» in development only.

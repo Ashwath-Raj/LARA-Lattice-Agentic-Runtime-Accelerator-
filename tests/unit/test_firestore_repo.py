@@ -1,62 +1,62 @@
-import pytest
 from unittest.mock import MagicMock
-from backend.app.repositories.base import FirestoreRepository, get_repository, BaseRepository
 
-def test_firestore_doc_ref_replaces_colons():
-    # Test that colon-separated IDs like 'source:incident-log' are sanitized for Firestore
-    mock_db = MagicMock()
-    mock_coll = MagicMock()
-    mock_db.collection.return_value = mock_coll
+import pytest
+from pydantic import ValidationError
 
-    repo = object.__new__(FirestoreRepository)
-    repo.db = mock_db
+from backend.app.core.config import Settings
+from backend.app.core.errors import NotFoundError
+from backend.app.repositories.base import FirestoreRepository
 
-    ref = repo._doc_ref("graph_nodes", "source:incident-log")
-    mock_db.collection.assert_called_with("graph_nodes")
-    mock_coll.document.assert_called_with("source__incident-log")
 
-def test_firestore_crud_operations():
-    mock_db = MagicMock()
-    mock_coll = MagicMock()
-    mock_doc = MagicMock()
-    mock_db.collection.return_value = mock_coll
-    mock_coll.document.return_value = mock_doc
+@pytest.fixture
+def store():
+    # Exercise the adapter's document mapping without credentials or an SDK import.
+    instance = FirestoreRepository.__new__(FirestoreRepository)
+    instance.db = MagicMock()
+    return instance
 
-    repo = object.__new__(FirestoreRepository)
-    repo.db = mock_db
 
-    # 1. Set
-    repo.set("tasks", "task:123", {"title": "Test Task"})
-    mock_coll.document.assert_called_with("task__123")
-    mock_doc.set.assert_called_with({"title": "Test Task"})
+def test_firestore_doc_ref_replaces_colons(store):
+    store._doc_ref("sources", "tenant|source:assets")
+    store.db.collection.return_value.document.assert_called_once_with("tenant|source__assets")
+    with pytest.raises(NotFoundError):
+        store._doc_ref("sources", "a/b")
 
-    # 2. Get existing
-    mock_snapshot = MagicMock()
-    mock_snapshot.exists = True
-    mock_snapshot.to_dict.return_value = {"title": "Test Task"}
-    mock_doc.get.return_value = mock_snapshot
 
-    result = repo.get("tasks", "task:123")
-    assert result == {"title": "Test Task"}
+def test_firestore_get_and_missing(store):
+    snapshot = store.db.collection.return_value.document.return_value.get.return_value
+    snapshot.exists = True
+    snapshot.to_dict.return_value = {"example": 1}
+    assert store.get("sources", "a") == {"example": 1}
+    snapshot.exists = False
+    assert store.get("sources", "a") is None
 
-    # 3. Get non-existing
-    mock_snapshot.exists = False
-    assert repo.get("tasks", "task:nonexistent") is None
 
-    # 4. Update
-    repo.update("tasks", "task:123", {"status": "COMPLETED"})
-    mock_doc.update.assert_called_with({"status": "COMPLETED"})
+def test_firestore_filtered_reads_and_atomic_writes(store, monkeypatch):
+    firestore = pytest.importorskip(
+        "google.cloud.firestore", reason="Optional Google driver profile"
+    )
+    query = store.db.collection.return_value
+    query.where.return_value.stream.return_value = [MagicMock(to_dict=lambda: {"id": "abc"})]
+    assert store.list("tasks", {"tenant_id": "a"}) == [{"id": "abc"}]
+    monkeypatch.setattr(firestore, "transactional", lambda operation: operation)
+    snapshot = query.document.return_value.get.return_value
+    snapshot.exists = False
+    store.commit({("tasks", "t"): {"tenant_id": "a"}}, {("tasks", "t"): None})
+    tx = store.db.transaction.return_value
+    tx.set.assert_called_once_with(query.document.return_value, {"tenant_id": "a"})
 
-def test_production_fails_closed_without_firestore(monkeypatch):
-    from backend.app.core.config import settings
-    import backend.app.repositories.base as repo_module
 
-    # Reset repository singleton
-    monkeypatch.setattr(repo_module, "_repo_instance", None)
-    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
-    monkeypatch.setattr(settings, "GOOGLE_CLOUD_PROJECT", "")
-
-    # When in production and live firestore is not enabled, should raise RuntimeError
-    with pytest.raises(RuntimeError) as exc_info:
-        repo_module.get_repository()
-    assert "Firestore Native mode must be enabled in production" in str(exc_info.value) or "GOOGLE_CLOUD_PROJECT" in str(exc_info.value)
+def test_cloud_selection_is_explicit():
+    params = dict(
+        _env_file=None,
+        ENVIRONMENT="production",
+        SECRET_KEY="b" * 48,
+        COOKIE_SECURE=True,
+        LARA_DEMO=False,
+        LARA_MODEL_PROVIDER="rules",
+        GOOGLE_CLOUD_PROJECT=None,
+    )
+    assert Settings(**params, LARA_REPOSITORY="sqlite").LARA_REPOSITORY == "sqlite"
+    with pytest.raises(ValidationError):
+        Settings(**params, LARA_REPOSITORY="firestore")
