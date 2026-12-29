@@ -88,8 +88,12 @@ jobs:
           python -m pip install --disable-pip-version-check -r requirements-dev.txt -r requirements-cloud.txt
           python -m pip check
           python -c "import boto3, psycopg, psycopg_pool, google.genai, google.cloud.firestore, google.cloud.storage"
-      - name: Exercise adapters with local fixtures
-        run: python -m pytest -q -ra tests/unit/test_firestore_repo.py tests/unit/test_vertex_ai.py tests/unit/test_model_profiles.py
+      - name: Exercise SQL transactions and the S3 and Google SDK contracts
+        env:
+          LARA_TEST_POSTGRES: "1"
+        run: |
+          python -m pytest -q -ra tests/integration/test_portable_storage.py \
+            tests/unit/test_firestore_repo.py tests/unit/test_vertex_ai.py tests/unit/test_model_profiles.py
 
   workbench:
     name: Workbench and portable ZIP
