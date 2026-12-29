@@ -70,11 +70,11 @@ class Settings(BaseSettings):
     GOBOXD_TLS_CA_CERT_PATH: str | None = None
     GOBOXD_TLS_CLIENT_CERT_PATH: str | None = None
     GOBOXD_TLS_CLIENT_KEY_PATH: str | None = None
-    SANDBOX_MAX_WALL_TIME_S: int = 10
-    SANDBOX_MAX_MEMORY_KB: int = 1048576
-    SANDBOX_MAX_PROCESSES: int = 100
-    SANDBOX_MAX_OUTPUT_BYTES: int = 65536
-    SANDBOX_ALLOWED_LANGUAGES: list[str] = ["py3", "cpp", "c"]
+    SANDBOX_MAX_WALL_TIME_S: int = Field(10, ge=1, le=30)
+    SANDBOX_MAX_MEMORY_KB: int = Field(1048576, ge=1024, le=1048576)
+    SANDBOX_MAX_PROCESSES: int = Field(100, ge=1, le=100)
+    SANDBOX_MAX_OUTPUT_BYTES: int = Field(65536, ge=256, le=262144)
+    SANDBOX_ALLOWED_LANGUAGES: list[Literal["py3", "cpp", "c"]] = ["py3", "cpp", "c"]
 
     GRAPH_MAX_DEPTH: int = Field(5, ge=1, le=12)
     GRAPH_MAX_PATHS: int = Field(50, ge=1, le=500)
@@ -132,8 +132,25 @@ class Settings(BaseSettings):
         if not self.GOBOXD_KILL_SWITCH:
             if not self.GOBOXD_INTERNAL_AUTH_TOKEN or len(self.GOBOXD_INTERNAL_AUTH_TOKEN) < 16:
                 raise ValueError("Enabling goboxd requires a private authentication token")
-            if self.production and not self.GOBOXD_BASE_URL.startswith("https://"):
-                raise ValueError("Production goboxd requires HTTPS")
+            endpoint = urlsplit(self.GOBOXD_BASE_URL)
+            if (
+                not endpoint.hostname
+                or endpoint.username
+                or endpoint.password
+                or endpoint.query
+                or endpoint.fragment
+                or (
+                    endpoint.scheme != "https"
+                    and (
+                        self.production
+                        or endpoint.scheme != "http"
+                        or endpoint.hostname not in {"127.0.0.1", "localhost", "::1"}
+                    )
+                )
+            ):
+                raise ValueError("Use a credential-free HTTPS URL for remote goboxd")
+            if bool(self.GOBOXD_TLS_CLIENT_CERT_PATH) != bool(self.GOBOXD_TLS_CLIENT_KEY_PATH):
+                raise ValueError("Supply both the sandbox client certificate and its key")
         if self.LARA_MODEL_PROVIDER == "ollama":
             self.LARA_MODEL = self.LARA_MODEL or "gemma4:e2b-it-q4_K_M"
             self.LARA_MODEL_BASE_URL = self.LARA_MODEL_BASE_URL or "http://127.0.0.1:11434"

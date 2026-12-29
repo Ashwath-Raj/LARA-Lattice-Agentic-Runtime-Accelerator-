@@ -4,6 +4,7 @@ import sys
 from typing import Any, Dict
 from backend.app.core.config import settings
 
+
 class JSONFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         log_obj: Dict[str, Any] = {
@@ -24,9 +25,13 @@ class JSONFormatter(logging.Formatter):
             log_obj["exception"] = self.formatException(record.exc_info)
         return json.dumps(log_obj)
 
+
 def setup_logging():
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JSONFormatter())
+    # Keep model, storage and sandbox endpoint URLs out of routine logs.
+    for name in ("httpx", "httpcore", "urllib3", "botocore", "google.auth"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     root_logger = logging.getLogger()
     root_logger.handlers = [handler]
     root_logger.setLevel(getattr(logging, settings.LOG_LEVEL.upper(), logging.INFO))
