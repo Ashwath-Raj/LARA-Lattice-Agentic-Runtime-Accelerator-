@@ -11,7 +11,7 @@ from uuid import uuid4
 from backend.app.adapters.models import get_model_adapter, usage, ModelError
 from backend.app.agents.registry import AgentRegistry
 from backend.app.agents.strategies import plan_for_version
-from backend.app.agents.specialists import Specialists
+from backend.app.agents.specialists import Specialists, PROMPT_PROTOCOL
 from backend.app.core.config import settings
 from backend.app.core.errors import ConflictError, LARAError, PolicyDeniedError, ValidationError
 from backend.app.domain.models import DelegationScope
@@ -95,6 +95,23 @@ class OrchestratorService:
             except Exception as error:
                 logger.error("Queue recovery interrupted (%s)", type(error).__name__)
 
+    @staticmethod
+    def _model_profile():
+        # Bind queued work to its original destination. A configuration change or
+        # another replica must never move an accepted local prompt to a hosted service.
+        return fingerprint(
+            {
+                "provider": settings.LARA_MODEL_PROVIDER,
+                "model": settings.LARA_MODEL,
+                "url": settings.LARA_MODEL_BASE_URL,
+                "vertex": [settings.GOOGLE_CLOUD_PROJECT, settings.VERTEX_AI_LOCATION]
+                if settings.LARA_MODEL_PROVIDER == "vertex"
+                else None,
+                "classification": settings.LARA_MODEL_MAX_CLASSIFICATION,
+                "protocol": PROMPT_PROTOCOL,
+            }
+        )
+
     def create_task(
         self,
         principal,
@@ -140,6 +157,7 @@ class OrchestratorService:
             "project": principal.attributes["project"],
             "department": principal.attributes["department"],
             "credential_version": principal.credential_version,
+            "model_profile": self._model_profile(),
             "classification": "INTERNAL",
             "synthetic": principal.synthetic
             or bool(self.highways.get_version(principal).get("synthetic")),
@@ -232,6 +250,11 @@ class OrchestratorService:
         return updated
 
     def _validate(self, task):
+        if task.get("model_profile") != self._model_profile():
+            raise ConflictError(
+                "The model destination or profile changed. Review the destination before trying again.",
+                "MODEL_PROFILE_CHANGED",
+            )
         if expired(task["deadline"]):
             raise LARAError("This execution envelope expired.", "TASK_EXPIRED", 409)
         if self.repo.get("tasks", task["task_id"]) != task:
@@ -464,6 +487,7 @@ class OrchestratorService:
                 "output_schema": agent.split(":")[1],
                 "evidence_ids": safe_ids,
                 "content_hash": versions[agent]["content_hash"],
+                "prompt_protocol": PROMPT_PROTOCOL,
             }
             result = {**result, "delegations": [*result["delegations"], grant]}
             task = self._save(
@@ -496,6 +520,7 @@ class OrchestratorService:
                 "agent_id": agent,
                 "version": scope.agent_version,
                 "provider": settings.LARA_MODEL_PROVIDER,
+                "prompt_protocol": PROMPT_PROTOCOL,
                 "model": settings.LARA_MODEL,
                 "evidence_count": len(safe_ids),
             }

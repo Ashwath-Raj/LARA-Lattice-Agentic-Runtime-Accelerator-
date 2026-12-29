@@ -41,10 +41,11 @@ SCHEMAS = {
     "agent:analysis": Analysis,
     "agent:verification": Verification,
 }
+PROMPT_PROTOCOL = "2.1"
 GUIDANCE = {
-    "agent:research": "Return references as short evidence keys, e.g. E1, E2. Include report, asset, SOP and history. Set unresolved_questions to [] unless there is an unanswered question about a record. Do not repeat the task.",
-    "agent:analysis": "In references list E1, E2 and all other relevant keys once each. In hypotheses only list possible causes supported by clues, not readings or action requests. Return [] if cause is unknown. For recommendation write ONE short sentence requesting human review. In uncertainty explain in ONE short sentence what the evidence cannot establish. No new numbers. Never issue machinery commands.",
-    "agent:verification": "Check the proposal against the ledger. Hypotheses explicitly marked as tentative are not factual claims. Return PASS only if supported. When supported, unsupported_claims must be an empty JSON array [], with no explanatory strings. Copy only the revision number into procedure_revision.",
+    "agent:research": "Return references as short evidence keys, e.g. E1, E2. Include report, asset, SOP and history. Set unresolved_questions to [] when the records are complete. Only ask about a missing field in the evidence. Never ask if the requested output has been prepared.",
+    "agent:analysis": "In references list E1, E2 and all other relevant keys once each. The runtime has already recorded all readings and comparisons as facts. Use an empty hypotheses array [] unless a cited record identifies a specific possible cause. Each hypothesis must name that tentative cause. Exclude all observations, comparisons, thresholds and requests from hypotheses. For recommendation write ONE short sentence requesting human review. In uncertainty explain in ONE short sentence what the evidence cannot establish. No new numbers. Never issue machinery commands.",
+    "agent:verification": "Check only the proposed analysis against the ledger. Readings contain verified facts. Each comparison is computed by the runtime in the recorded unit. Hypotheses must identify a tentative cause with a cited clue. An empty hypothesis list is appropriate if no cause is established. Do not require a diagnosis to request review. Return PASS only if supported. When supported, unsupported_claims must be an empty JSON array [], with no explanatory strings. Copy only the revision number into procedure_revision.",
 }
 
 
@@ -112,6 +113,7 @@ class Specialists:
             text = ev.content[:550]
             ledger[key] = {
                 "record": ev.location,
+                "source": ev.source_id,
                 "revision": ev.source_revision,
                 "text": text,
                 "context_only": ev.context_only,
@@ -120,7 +122,17 @@ class Specialists:
             "request": self.prompt[:900],
             "evidence": ledger,
             "procedure": self.bundle.procedure,
-            "readings": self.bundle.observations[:8],
+            "readings": [
+                {
+                    "metric": row["metric"],
+                    "value": row["value"],
+                    "unit": row["unit"],
+                    "review_threshold": row["threshold"],
+                    "comparison": "above" if row["above_threshold"] else "at or below",
+                    "observed_at": row["observed_at"],
+                }
+                for row in self.bundle.observations
+            ],
         }
         if "research" in self.results:
             data["research"] = self.results["research"]["references"]
@@ -142,6 +154,11 @@ class Specialists:
             "\nRequired fields: "
             + ", ".join(SCHEMAS[agent_id].model_fields)
             + ". Keep each answer under 35 words. No repeated list items."
+            + (
+                " Respond with hypotheses: [] when the ledger contains observations alone."
+                if agent_id == "agent:analysis"
+                else ""
+            )
         )
         return instructions, json.dumps(data, ensure_ascii=False, separators=(",", ":"))
 
