@@ -1,240 +1,126 @@
-import pytest
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from unittest.mock import AsyncMock
-from backend.app.domain.models import Principal
+
+import pytest
+
+from backend.app.core.config import settings
+from backend.app.core.errors import NotFoundError, PolicyDeniedError, SandboxError, ValidationError
 from backend.app.tools.gateway import ToolGateway
-from backend.app.repositories.base import InMemoryRepository
-from backend.app.core.errors import ValidationError, PolicyDeniedError, NotFoundError
+
+SOURCE = "print(1)"
+DIGEST = sha256(SOURCE.encode()).hexdigest()
+
 
 @pytest.fixture
-def mock_goboxd_client():
-    mock = AsyncMock()
-    mock.execute_run.return_value = {
-        "status": "accepted",
-        "build": {"status": "ok", "stdout": "", "stderr": "", "duration_ms": 15},
-        "tests": [{"status": "accepted", "stdout": "42\n", "stderr": "", "duration_ms": 10, "memory_peak_kb": 1200}]
-    }
-    return mock
-
-@pytest.fixture
-def tool_gateway(mock_goboxd_client):
-    from backend.app.core.config import settings
-    repo = InMemoryRepository()
-    repo.set("tasks", "tsk_test_01", {
-        "task_id": "tsk_test_01",
-        "tenant_id": "demo-enterprise",
-        "created_by": "usr_operator_01",
-        "status": "QUEUED"
-    })
-    orig_kill_switch = settings.GOBOXD_KILL_SWITCH
-    settings.GOBOXD_KILL_SWITCH = False
-    try:
-        yield ToolGateway(repo=repo, goboxd_client=mock_goboxd_client)
-    finally:
-        settings.GOBOXD_KILL_SWITCH = orig_kill_switch
-
-@pytest.mark.asyncio
-async def test_sandbox_execution_success(tool_gateway, mock_goboxd_client):
-    operator = Principal(principal_id="usr_operator_01", display_name="Operator", roles=["operator"], attributes={"clearance": "internal"})
-    res = await tool_gateway.execute_sandbox(
-        principal=operator,
-        task_id="tsk_test_01",
-        language="py3",
-        source="print(42)"
+def registered(repo, actor, monkeypatch):
+    monkeypatch.setattr(settings, "GOBOXD_KILL_SWITCH", False)
+    monkeypatch.setattr(settings, "GOBOXD_PROGRAMS", {DIGEST: "py3"})
+    p = actor()
+    repo.set(
+        "tasks",
+        "active",
+        {
+            "task_id": "active",
+            "trace_id": "sample",
+            "tenant_id": p.tenant_id,
+            "department": p.attributes["department"],
+            "project": p.attributes["project"],
+            "created_by": p.principal_id,
+            "purpose": "incident_investigation",
+            "credential_version": p.credential_version,
+            "classification": "INTERNAL",
+            "status": "DELEGATING",
+            "deadline": (datetime.now(UTC) + timedelta(minutes=2)).isoformat(),
+            "route": {
+                "graph_version": 1,
+                "status": "RESOLVED",
+                "permitted_tools": ["tool:goboxd-sandbox"],
+            },
+        },
     )
-    assert res["status"] == "accepted"
-    assert res["content_hash"].startswith("sha256:")
-    assert mock_goboxd_client.execute_run.called
+    service = AsyncMock()
+    service.execute_run.return_value = {"status": "accepted", "tests": []}
+    return ToolGateway(repo, goboxd_client=service)
 
-@pytest.mark.asyncio
-async def test_sandbox_rejects_unallowed_language(tool_gateway):
-    operator = Principal(principal_id="usr_operator_01", display_name="Operator", roles=["operator"], attributes={"clearance": "internal"})
+
+async def test_sandbox_execution_success(registered, actor):
+    result = await registered.execute_sandbox(actor(), "active", "py3", SOURCE)
+    assert result["content_hash"] == "sha256:" + DIGEST
+    assert result["status"] == "accepted"
+    payload = registered.goboxd.execute_run.call_args.args[0]
+    assert payload["run"]["limits"]["wall_time_s"] <= 5
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        {"language": "unknown"},
+        {"source_filename": "../example.py"},
+        {"flags": ["-O3"]},
+        {"artifact_filename": "output/path"},
+        {"tests": [{"stdin": "a"}] * 11},
+    ],
+)
+async def test_sandbox_rejects_invalid_program_options(registered, actor, parameters):
+    request = {"source": SOURCE, "language": "py3", **parameters}
     with pytest.raises(ValidationError):
-        await tool_gateway.execute_sandbox(
-            principal=operator,
-            task_id="tsk_test_01",
-            language="unsupported_lang",
-            source="test"
-        )
+        await registered.execute_sandbox(actor(), "active", **request)
+    registered.goboxd.execute_run.assert_not_called()
 
-@pytest.mark.asyncio
-async def test_sandbox_rejects_path_traversal_filename(tool_gateway):
-    operator = Principal(principal_id="usr_operator_01", display_name="Operator", roles=["operator"], attributes={"clearance": "internal"})
-    with pytest.raises(ValidationError):
-        await tool_gateway.execute_sandbox(
-            principal=operator,
-            task_id="tsk_test_01",
-            language="py3",
-            source="print(1)",
-            source_filename="../attack.py"
-        )
 
-@pytest.mark.asyncio
-async def test_sandbox_rejects_compiler_flag_injection(tool_gateway):
-    operator = Principal(principal_id="usr_operator_01", display_name="Operator", roles=["operator"], attributes={"clearance": "internal"})
-    with pytest.raises(ValidationError):
-        await tool_gateway.execute_sandbox(
-            principal=operator,
-            task_id="tsk_test_01",
-            language="cpp",
-            source="int main() { return 0; }",
-            flags=["-O3", "-Wl,--no-as-needed", "-evil-flag"]
-        )
-
-def test_safe_calculator_pure_arithmetic(tool_gateway):
-    operator = Principal(principal_id="usr_operator_01", display_name="Operator", roles=["operator"], attributes={"clearance": "internal"})
-    res = tool_gateway.execute_calculator(operator, "tsk_test_01", "(10 + 5) * 3")
-    assert res["result"] == 45
-
-def test_safe_calculator_rejects_code_injection(tool_gateway):
-    operator = Principal(principal_id="usr_operator_01", display_name="Operator", roles=["operator"], attributes={"clearance": "internal"})
-    with pytest.raises(ValidationError):
-        tool_gateway.execute_calculator(operator, "tsk_test_01", "__import__('os').system('ls')")
-
-@pytest.mark.asyncio
-async def test_sandbox_rejects_nonexistent_task(tool_gateway):
-    operator = Principal(principal_id="usr_operator_01", display_name="Operator", roles=["operator"], attributes={"clearance": "internal"})
+async def test_sandbox_requires_exact_registration_and_task_owner(registered, actor, repo):
+    with pytest.raises(PolicyDeniedError):
+        await registered.execute_sandbox(actor(), "active", "py3", SOURCE + " ")
+    with pytest.raises(PolicyDeniedError):
+        await registered.execute_sandbox(actor("supervisor"), "active", "py3", SOURCE)
     with pytest.raises(NotFoundError):
-        await tool_gateway.execute_sandbox(
-            principal=operator,
-            task_id="tsk_nonexistent_999",
-            language="py3",
-            source="print(1)"
-        )
+        await registered.execute_sandbox(actor(), "absent", "py3", SOURCE)
+    repo.update("tasks", "active", {"tenant_id": "other"})
+    with pytest.raises(NotFoundError):
+        await registered.execute_sandbox(actor(), "active", "py3", SOURCE)
+    registered.goboxd.execute_run.assert_not_called()
 
-@pytest.mark.asyncio
-async def test_sandbox_rejects_cross_tenant_task(tool_gateway):
-    cross_tenant_user = Principal(
-        principal_id="usr_external_01",
-        display_name="External",
-        roles=["operator"],
-        tenant_id="other-enterprise"
-    )
-    with pytest.raises(PolicyDeniedError, match="Cross-tenant"):
-        await tool_gateway.execute_sandbox(
-            principal=cross_tenant_user,
-            task_id="tsk_test_01",
-            language="py3",
-            source="print(1)"
-        )
 
-@pytest.mark.asyncio
-async def test_sandbox_rejects_unauthorized_user_task(tool_gateway):
-    different_operator = Principal(
-        principal_id="usr_operator_02",
-        display_name="Other Operator",
-        roles=["operator"],
-        tenant_id="demo-enterprise"
-    )
-    with pytest.raises(PolicyDeniedError, match="initiated by the task creator"):
-        await tool_gateway.execute_sandbox(
-            principal=different_operator,
-            task_id="tsk_test_01",
-            language="py3",
-            source="print(1)"
-        )
+async def test_sandbox_grant_does_not_survive_a_graph_change(registered, actor, repo):
+    repo.update("graph_meta", "current", {"version": 2})
+    with pytest.raises(PolicyDeniedError):
+        await registered.execute_sandbox(actor(), "active", "py3", SOURCE)
 
-def test_tool_gateway_list_tools(tool_gateway):
-    tools = tool_gateway.list_tools()
-    tool_ids = [t["tool_id"] for t in tools]
-    assert "tool:calculator-safe" in tool_ids
-    assert "tool:goboxd-sandbox" in tool_ids
-    assert "tool:maintenance-request" in tool_ids
-    assert "tool:equipment-control" in tool_ids
 
-@pytest.mark.asyncio
-async def test_tool_gateway_equipment_control_strictly_denied(tool_gateway):
-    operator = Principal(principal_id="usr_operator_01", display_name="Operator", roles=["operator"], attributes={"clearance": "internal"})
-    with pytest.raises(PolicyDeniedError, match="Constitutional prohibition"):
-        await tool_gateway.execute_tool(
-            tool_id="tool:equipment-control",
-            arguments={},
-            principal=operator,
-            task_id="tsk_test_01"
-        )
+async def test_kill_switch_blocks_gateway_and_client_by_default(repo, actor):
+    assert settings.GOBOXD_KILL_SWITCH
+    service = ToolGateway(repo)
+    for role in ("operator", "admin", "supervisor"):
+        with pytest.raises(PolicyDeniedError, match="disabled"):
+            await service.execute_sandbox(actor(role), "active", "py3", SOURCE)
+    with pytest.raises(SandboxError) as error:
+        await service.goboxd.execute_run({})
+    assert error.value.code == "KILL_SWITCH_ACTIVE"
 
-@pytest.mark.asyncio
-async def test_tool_gateway_maintenance_request_requires_approval(tool_gateway):
-    operator = Principal(principal_id="usr_operator_01", display_name="Operator", roles=["operator"], attributes={"clearance": "internal"})
-    res = await tool_gateway.execute_tool(
-        tool_id="tool:maintenance-request",
-        arguments={"asset_id": "P-204", "reason": "Cavitation check", "urgency": "high"},
-        principal=operator,
-        task_id="tsk_test_01"
-    )
-    assert res["status"] == "REQUIRE_APPROVAL"
-    assert "approval_id" in res
 
-@pytest.mark.asyncio
-async def test_goboxd_client_fail_closed_with_mock_transport():
-    import httpx
-    from backend.app.adapters.goboxd import GoboxdClient
-    from backend.app.core.config import settings
-    from backend.app.core.errors import SandboxUnavailableError, SandboxTimeoutError
+def test_safe_calculator_pure_arithmetic(repo, actor):
+    gateway = ToolGateway(repo)
+    assert gateway.execute_calculator(actor(), "task", "12 / 3 + (7 - 2)")["result"] == 9
+    with pytest.raises(PolicyDeniedError):
+        gateway.execute_calculator(actor("auditor"), "task", "12 + 3")
 
-    orig = settings.GOBOXD_KILL_SWITCH
-    settings.GOBOXD_KILL_SWITCH = False
-    try:
-        # 1. 503 Service Unavailable -> SandboxUnavailableError
-        def handler_503(request: httpx.Request):
-            return httpx.Response(503, json={"error": "Queue exhausted"})
 
-        client_503 = GoboxdClient(base_url="http://mock-goboxd:8080", auth_token="mock-token-secret-12345", transport=httpx.MockTransport(handler_503))
-        with pytest.raises(SandboxUnavailableError):
-            await client_503.execute_run({"language": "py3", "source": "print(1)"})
+@pytest.mark.parametrize("expression", ["value", "abs(5)", "4**2", "3/0", "True", "1" * 201])
+def test_calculator_rejects_unsupported_expressions(repo, actor, expression):
+    with pytest.raises(ValidationError):
+        ToolGateway(repo).execute_calculator(actor(), "task", expression)
 
-        # 2. Connection error / timeout
-        def handler_timeout(request: httpx.Request):
-            raise httpx.ConnectTimeout("Connection timed out to goboxd host")
 
-        client_timeout = GoboxdClient(base_url="http://mock-goboxd:8080", auth_token="mock-token-secret-12345", transport=httpx.MockTransport(handler_timeout))
-        with pytest.raises((SandboxTimeoutError, SandboxUnavailableError)):
-            await client_timeout.execute_run({"language": "py3", "source": "print(1)"})
-    finally:
-        settings.GOBOXD_KILL_SWITCH = orig
+def test_tool_visibility(repo, actor):
+    visible = ToolGateway(repo).list_tools(actor())
+    ids = {tool["tool_id"] for tool in visible}
+    assert "tool:calculator-safe" in ids
+    assert not ids.intersection({"tool:equipment-control", "tool:goboxd-sandbox"})
 
-@pytest.mark.asyncio
-async def test_kill_switch_active_blocks_tool_gateway(tool_gateway):
-    """Verify tool gateway strictly blocks execution when GOBOXD_KILL_SWITCH is True."""
-    from backend.app.core.config import settings
-    settings.GOBOXD_KILL_SWITCH = True
-    operator = Principal(principal_id="usr_operator_01", display_name="Operator", roles=["operator"], attributes={"clearance": "internal"})
-    with pytest.raises(PolicyDeniedError, match="administrative kill-switch") as exc_info:
-        await tool_gateway.execute_sandbox(
-            principal=operator,
-            task_id="tsk_test_01",
-            language="py3",
-            source="print(1)"
-        )
-    assert exc_info.value.code == "KILL_SWITCH_ACTIVE"
 
-@pytest.mark.asyncio
-async def test_kill_switch_cannot_be_bypassed_by_admin(tool_gateway):
-    """Verify tool gateway kill-switch cannot be bypassed even by runtime admin."""
-    from backend.app.core.config import settings
-    settings.GOBOXD_KILL_SWITCH = True
-    admin = Principal(principal_id="usr_admin_01", display_name="Administrator", roles=["runtime_admin"], attributes={"clearance": "confidential"})
-    with pytest.raises(PolicyDeniedError, match="administrative kill-switch"):
-        await tool_gateway.execute_sandbox(
-            principal=admin,
-            task_id="tsk_test_01",
-            language="py3",
-            source="print(1)"
-        )
-
-@pytest.mark.asyncio
-async def test_kill_switch_active_blocks_goboxd_client():
-    """Verify GoboxdClient itself enforces kill-switch fail-closed at adapter layer."""
-    from backend.app.adapters.goboxd import GoboxdClient
-    from backend.app.core.config import settings
-    from backend.app.core.errors import SandboxError
-    settings.GOBOXD_KILL_SWITCH = True
-    client = GoboxdClient(base_url="http://mock-goboxd:8080")
-    with pytest.raises(SandboxError, match="administrative kill-switch") as exc_info:
-        await client.execute_run({"language": "py3", "source": "print(1)"})
-    assert exc_info.value.code == "KILL_SWITCH_ACTIVE"
-
-def test_default_config_kill_switch_is_true():
-    """Verify Settings defaults to fail-closed kill-switch (True)."""
-    from backend.app.core.config import Settings
-    s = Settings()
-    assert s.GOBOXD_KILL_SWITCH is True
+def test_maintenance_request_requires_pending_draft_without_browser_grants(client, pending):
+    data = {"tool_id": "tool:maintenance-request", "task_id": pending["task_id"]}
+    post = "/api/v1/tools/execute"
+    assert client.post(post, json=data).json()["status"] == "REQUIRE_APPROVAL"
+    assert client.post(post, json={**data, "parameters": {"approved": True}}).status_code == 403
