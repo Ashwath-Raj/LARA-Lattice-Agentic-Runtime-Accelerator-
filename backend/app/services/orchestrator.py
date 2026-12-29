@@ -183,6 +183,37 @@ class OrchestratorService:
         }
         key = ("tasks", task_id)
         writes, checks = {key: task}, {key: None}
+        lineage = []
+        if previous:
+            checks["tasks", previous["task_id"]] = previous
+            edits = [
+                field
+                for field in (
+                    "prompt",
+                    "title",
+                    "incident_id",
+                    "inspection_id",
+                    "asset_id",
+                    "request_maintenance",
+                    "attachment_ids",
+                )
+                if task.get(field) != previous.get(field)
+            ]
+            lineage.append(
+                event(
+                    self.audit,
+                    previous,
+                    "FOLLOW_UP_CREATED",
+                    actor=principal.principal_id,
+                    action="task.revise" if edits else "task.retry",
+                    request_id=task["request_id"],
+                    details={
+                        "next_task_id": task_id,
+                        "changed_fields": edits,
+                        "attempt": task["attempt"],
+                    },
+                )
+            )
         if idempotency_key:
             request_key = (
                 "task_requests",
@@ -215,6 +246,7 @@ class OrchestratorService:
                         "previous_task_id": task["previous_task_id"],
                     },
                 ),
+                *lineage,
             )
         except ConflictError:
             if not idempotency_key:

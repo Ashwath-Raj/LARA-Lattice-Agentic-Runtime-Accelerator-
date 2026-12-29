@@ -84,6 +84,25 @@ def rerun(task_id: str, principal: Actor, request_key: RequestKey = None):
     )
 
 
+@router.post("/{task_id}/revise", response_model=TaskAccepted, status_code=202)
+def revise(task_id: str, req: TaskCreate, principal: Actor, request_key: RequestKey = None):
+    """Create a new, linked attempt. The earlier task and its trace remain intact."""
+    prior = orchestrator.expire_if_needed(require_task(repo, principal, task_id))
+    if prior["status"] not in {"NEEDS_INPUT", "NEEDS_REVIEW", "FAILED", "EXPIRED"}:
+        raise ConflictError("Only unresolved investigations can be revised")
+    if prior["created_by"] != principal.principal_id or project_task(repo, principal, prior).get(
+        "redacted"
+    ):
+        raise PolicyDeniedError(
+            "Only the initiating identity with current access can revise this request"
+        )
+    if req.purpose != prior["purpose"]:
+        raise ConflictError("Open a separate investigation to switch workflows")
+    return orchestrator.create_task(
+        principal, **req.model_dump(), previous=prior, idempotency_key=request_key
+    )
+
+
 @router.post("/{task_id}/cancel", response_model=TaskResponse)
 def cancel_task(task_id: str, principal: Actor):
     task = orchestrator.cancel(require_task(repo, principal, task_id), principal)
