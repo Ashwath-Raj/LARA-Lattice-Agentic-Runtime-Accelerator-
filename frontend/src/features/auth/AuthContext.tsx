@@ -1,134 +1,86 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { Principal } from '../../api/types';
-import { api } from '../../api/client';
-import { SEEDED_PRINCIPALS } from '../../api/mockData';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import type { Identity } from '../../api/domain'
+import { LaraApiError } from '../../api/errors'
+import { bindIdentity, get, post, sessionExpired } from '../../api/runtime'
+import { Brand, ErrorBox, Loading } from '../../components/ui'
+import { go } from '../../components/navigation'
+import { LoginPage } from './LoginPage'
 
-export type AuthState = 'loading' | 'unauthenticated' | 'authenticated';
-
-interface AuthContextType {
-  principal: Principal | null;
-  authState: AuthState;
-  isAuthenticated: boolean;
-  allPrincipals: Principal[];
-  login: (principalId: string, password: string) => Promise<void>;
-  switchIdentity: (principalId: string) => Promise<void>;
-  logout: () => Promise<void>;
-  isLoading: boolean;
-  authError: string | null;
-  versionChangeNonce: number;
+interface Auth {
+  user:Identity
+  signOut:()=>Promise<void>
+  signIn:(identity:Identity)=>void
 }
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [principal, setPrincipal] = useState<Principal | null>(api.getCurrentPrincipal());
-  const [authState, setAuthState] = useState<AuthState>('loading');
-  const [isLoading, setIsLoading] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [versionChangeNonce, setVersionChangeNonce] = useState(0);
-
-  const login = useCallback(async (principalId: string, password: string) => {
-    setIsLoading(true);
-    setAuthError(null);
-    try {
-      const nextPrincipal = await api.login(principalId, password);
-      setPrincipal(nextPrincipal);
-      setAuthState('authenticated');
-      setVersionChangeNonce((prev) => prev + 1);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Authentication failed';
-      setAuthError(msg);
-      setAuthState('unauthenticated');
-      throw err;
-    } finally {
-      setIsLoading(false);
+const Context = createContext<Auth | null>(null)
+export function useAuth() {
+  const ctx = useContext(Context)
+  if (!ctx) throw new Error('A signed-in identity is required')
+  return ctx
+}
+const changeKey='lara:session-changed'
+function notifyTabs() {
+  try { localStorage.setItem(changeKey,Date.now().toString()) } catch { /* Optional when storage is blocked. */ }
+}
+export function AuthBoundary({children}:{children:ReactNode}) {
+  const [user, setUser] = useState<Identity | null>()
+  const [failure,setFailure] = useState<Error>()
+  const [revision, setRevision] = useState(0)
+  const [expired,setExpired] = useState(false)
+  function setIdentity(next:Identity|null|undefined) {
+    bindIdentity(next?.principal_id)
+    setFailure(undefined)
+    setUser(old=>JSON.stringify(old)===JSON.stringify(next) ? old:next)
+  }
+  function refresh() {
+    setIdentity(undefined)
+    setRevision(v=>v+1)
+  }
+  useEffect(()=>{
+    const controller=new AbortController()
+    let reading=false
+    async function restore() {
+      if (reading || document.visibilityState==='hidden' && user !== undefined) return
+      reading=true
+      try {
+        const identity=await get<Identity>('/auth/me',controller.signal)
+        if(!controller.signal.aborted) setIdentity(identity)
+      } catch (error) {
+        if(controller.signal.aborted) return
+        if(error instanceof LaraApiError && error.statusCode===401) {
+          if (user) setExpired(true)
+          setIdentity(null)
+        } else setFailure(error as Error)
+      } finally { reading=false }
     }
-  }, []);
-
-  const switchIdentity = useCallback(async (principalId: string) => {
-    setIsLoading(true);
-    setAuthError(null);
-    try {
-      const nextPrincipal = await api.demoLogin(principalId);
-      setPrincipal(nextPrincipal);
-      setAuthState('authenticated');
-      setVersionChangeNonce((prev) => prev + 1);
-    } catch (err) {
-      console.error('Failed to switch demo identity:', err);
-      if (!api.isMockMode()) {
-        setAuthState('unauthenticated');
-      }
-      throw err;
-    } finally {
-      setIsLoading(false);
+    function lost(){setExpired(true);setIdentity(null)}
+    function sync(event:StorageEvent) { if(event.key===changeKey) refresh() }
+    if (user===undefined) void restore()
+    const timer=user?window.setInterval(restore, 60000):undefined
+    if (user) window.addEventListener('focus',restore)
+    window.addEventListener('storage',sync)
+    window.addEventListener(sessionExpired,lost)
+    return ()=>{
+      controller.abort()
+      window.clearInterval(timer)
+      window.removeEventListener('focus',restore)
+      window.removeEventListener('storage',sync)
+      window.removeEventListener(sessionExpired,lost)
     }
-  }, []);
-
-  const logout = useCallback(async () => {
-    setIsLoading(true);
-    setAuthError(null);
-    try {
-      await api.logout();
-      setPrincipal(null);
-      setAuthState('unauthenticated');
-      setVersionChangeNonce((prev) => prev + 1);
-    } catch (err) {
-      console.error('Failed to logout:', err);
-      const msg = err instanceof Error ? err.message : 'Server session logout failed';
-      setAuthError(msg);
-      // Do not silently imply that the server-side session has definitely been invalidated
-      throw err;
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    setIsLoading(true);
-    setAuthState('loading');
-    api
-      .getMe()
-      .then((p) => {
-        setPrincipal(p);
-        setAuthState('authenticated');
-      })
-      .catch(() => {
-        if (api.isMockMode()) {
-          const mockPrincipal = api.getCurrentPrincipal();
-          setPrincipal(mockPrincipal);
-          setAuthState('authenticated');
-        } else {
-          setPrincipal(null);
-          setAuthState('unauthenticated');
-        }
-      })
-      .finally(() => {
-        setIsLoading(false);
-      });
-  }, []);
-
-  return (
-    <AuthContext.Provider
-      value={{
-        principal,
-        authState,
-        isAuthenticated: authState === 'authenticated' && principal !== null,
-        allPrincipals: SEEDED_PRINCIPALS,
-        login,
-        switchIdentity,
-        logout,
-        isLoading,
-        authError,
-        versionChangeNonce,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
-  );
-};
-
-export const useAuth = (): AuthContextType => {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used within an AuthProvider');
-  return ctx;
-};
+  },[user,revision])
+  function signIn(identity:Identity) {
+    setExpired(false)
+    setIdentity(identity)
+    notifyTabs()
+    if (!location.pathname.startsWith('/app/')) go('/app/workbench',true)
+  }
+  async function signOut() {
+    try { await post('/auth/logout') }
+    catch(error){ if(!(error instanceof LaraApiError && error.statusCode===401)) throw error }
+    setIdentity(null)
+    go('/login',true)
+    notifyTabs()
+  }
+  if(failure || user===undefined) return <div className="session-screen"><Brand/>{failure?<ErrorBox error={failure} retry={refresh}/>:<Loading text="Restoring session…"/>}</div>
+  if(!user) return <LoginPage expired={expired} onSuccess={signIn}/>
+  return <Context.Provider key={JSON.stringify(user)} value={{user,signIn,signOut}}>{children}</Context.Provider>
+}
