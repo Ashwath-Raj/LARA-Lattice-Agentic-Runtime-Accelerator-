@@ -4,7 +4,7 @@
     "title": "LARA Runtime",
     "summary": "Role-scoped investigations, evidence routes and supervised simulations",
     "description": "Use the session cookie after signing in. The browser never receives a model credential. All maintenance submissions are simulated.",
-    "version": "2.0.0"
+    "version": "2.1.0"
   },
   "paths": {
     "/api/v1/memory": {

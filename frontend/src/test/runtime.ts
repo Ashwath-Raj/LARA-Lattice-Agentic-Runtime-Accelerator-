@@ -104,7 +104,7 @@ export function runtime(user: Identity | null = operator, handlers: Record<strin
         status: 'ready',
         demo: true,
         repository: 'sqlite',
-        version: '2.0.0',
+        version: '2.1.0',
         storage: 'local',
         graph_version: 3,
         sandbox: 'disabled',
