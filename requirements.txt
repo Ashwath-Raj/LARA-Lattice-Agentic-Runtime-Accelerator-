@@ -30,8 +30,6 @@ idna==3.22
     # via
     #   anyio
     #   httpx
-networkx==3.7
-    # via -r requirements.in
 opentelemetry-api==1.46.2
     # via fastapi
 pydantic==2.14.4
