@@ -7,6 +7,13 @@ from backend.app.core.dependencies import get_current_principal
 from backend.app.core.errors import PolicyDeniedError
 from backend.app.domain.models import Principal
 from backend.app.schemas.api import GraphSummaryResponse, RoutePreviewRequest
+from backend.app.schemas.highways import (
+    Edge,
+    GraphCatalogue,
+    GraphVersion,
+    Node,
+    RouteResolveResponse,
+)
 from backend.app.services.access import can_read_work, require_task
 from backend.app.services.audit import AuditService
 from backend.app.services.highways import HighwayResolver
@@ -33,17 +40,17 @@ def summary(principal: Principal = Depends(get_current_principal)):
     return highways.get_summary(principal)
 
 
-@router.get("/nodes")
+@router.get("/nodes", response_model=list[Node])
 def nodes(type: str | None = None, principal: Principal = Depends(get_current_principal)):
     return highways.get_nodes(principal, type)
 
 
-@router.get("/edges")
+@router.get("/edges", response_model=list[Edge])
 def edges(principal: Principal = Depends(get_current_principal)):
     return highways.get_edges(principal)
 
 
-@router.get("/routes/resolve")
+@router.get("/routes/resolve", response_model=RouteResolveResponse)
 def resolve(task_id: str, principal: Principal = Depends(get_current_principal)):
     task = require_task(highways.repo, principal, task_id)
     if not can_read_work(principal, task):
@@ -60,7 +67,7 @@ def resolve(task_id: str, principal: Principal = Depends(get_current_principal))
     return highways.resolve_routes(principal, task_id, plan=plan)
 
 
-@router.post("/routes/preview")
+@router.post("/routes/preview", response_model=RouteResolveResponse)
 def preview(req: Preview, principal: Principal = Depends(get_current_principal)):
     result = highways.preview_route(principal=principal, **req.model_dump())
     AuditService().record_event(
@@ -77,19 +84,19 @@ def preview(req: Preview, principal: Principal = Depends(get_current_principal))
     return result
 
 
-@router.get("/version")
+@router.get("/version", response_model=GraphVersion)
 def version(principal: Principal = Depends(get_current_principal)):
     return highways.get_version(principal)
 
 
-@router.get("/catalogue")
+@router.get("/catalogue", response_model=GraphCatalogue)
 def catalogue(principal: Principal = Depends(get_current_principal)):
     if "runtime_admin" not in principal.roles:
         raise PolicyDeniedError("Administrator role required")
     return highways.availability_catalogue(principal)
 
 
-@router.post("/{kind}/{key}/availability")
+@router.post("/{kind}/{key}/availability", response_model=GraphVersion)
 def set_availability(
     kind: Literal["nodes", "edges"],
     key: str,

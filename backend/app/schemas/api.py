@@ -7,6 +7,7 @@ from backend.app.domain.models import (
     PolicyDecisionEnum,
     TaskStatusEnum,
 )
+from backend.app.schemas.highways import RouteResolveResponse
 from backend.app.services.planning import Purpose, WorkPlan
 
 
@@ -100,7 +101,7 @@ class TaskResponse(BaseModel):
     deadline: str
     finished_at: str | None = None
     plan: WorkPlan | None = None
-    route: dict | None = None
+    route: RouteResolveResponse | None = None
     task_id: str
     title: str | None = None
     prompt: str
@@ -145,19 +146,6 @@ class ApprovalResponse(BaseModel):
     reason: str | None = None
     decided_by: str | None = None
     decided_at: str | None = None
-
-
-class RouteResolveResponse(BaseModel):
-    route_id: str | None = None
-    task_id: str
-    principal_id: str
-    permitted_sources: list[str]
-    permitted_tools: list[str]
-    selected_path: list[str]
-    alternative_paths: list[list[str]] = Field(default_factory=list)
-    excluded_candidates: list[dict[str, Any]] = Field(default_factory=list)
-    score_components: dict[str, float] = Field(default_factory=dict)
-    graph_version: int
 
 
 class RoutePreviewRequest(BaseModel):
