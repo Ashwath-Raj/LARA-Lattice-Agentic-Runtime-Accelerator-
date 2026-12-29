@@ -1,5 +1,7 @@
 """Document storage with atomic state changes and append-only event records."""
 
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from copy import deepcopy
 from threading import RLock
