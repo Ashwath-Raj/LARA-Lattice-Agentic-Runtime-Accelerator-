@@ -21,6 +21,10 @@ The TypeScript production build writes to `backend/app/static». Use `python3 ru
 
 Update typed endpoint schemas alongside the client. Run `.venv/bin/python -m scripts.export_contracts» to regenerate the three public contract files. The exporter uses an isolated, in-memory profile without accessing configured workspaces or model services. The built-in interactive API reference is available at `/docs» in development only.
 
+## Package a clean release
+
+With Python 3.12+, Git and Node.js 24 installed, commit the intended changes and run `python3 -m scripts.package_release ../LARA-portable.zip». Use an unused output path. This builds the browser app in an isolated copy of HEAD, includes a `REVISION» file and prints a SHA-256 checksum. Only tracked sources and the fresh static build enter the ZIP. Review tracked content before sharing. Uncommitted edits, local data, model weights and installed dependencies stay outside the archive. The recipient extracts `LARA/» and starts `python3 run.py». Python packages are still installed on first use. Node is only needed to rebuild the frontend.
+
 ## Original design and project history
 
 The [product brief](../PRODUCT.md), [Information Highways specification](04_INFORMATION_HIGHWAYS_SPEC.md), [interface specification](08_UX_FLOW_AND_SCREEN_SPEC.md) and [evolution proposal](05_EVOLUTION_ENGINE_SPEC.md) explain the design intent. The numbered planning documents, earlier implementation reports and [original Google Cloud pack](history/GOOGLE_CLOUD_BUILD_PACK.md) preserve the buildathon context. Their schedules, provider restrictions, account references, API examples and acceptance claims apply to that earlier build.
