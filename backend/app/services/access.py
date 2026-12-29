@@ -40,7 +40,26 @@ def can_read_work(p, task):
     )
 
 
-def project_task(repo, p, task, *, summary=False):
+def sources_visible(repo, p, task, cache=None):
+    """A decision cache may be shared only within one request for this identity."""
+    if not can_read_work(p, task):
+        return False
+    route = task.get("route")
+    if not route:
+        return True
+    policy = PolicyEngine(repo)
+    permissions = cache if cache is not None else {}
+    for source in route["permitted_sources"]:
+        key = (p.tenant_id, p.principal_id, task["purpose"], source)
+        if key not in permissions:
+            decision = policy.evaluate(p, read_action(source), source, task["purpose"])
+            permissions[key] = decision.decision == "ALLOW"
+        if not permissions[key]:
+            return False
+    return True
+
+
+def project_task(repo, p, task, *, summary=False, permissions=None):
     # An audit entitlement never grants access to protected source data. If permissions
     # changed after inference, withhold generated derivatives as well as raw evidence.
     view = {**task}
@@ -48,7 +67,7 @@ def project_task(repo, p, task, *, summary=False):
     view.pop("model_profile", None)
     view.pop("lease_expires_at", None)
     view.pop("credential_version", None)
-    if not can_read_work(p, task):
+    if not sources_visible(repo, p, task, permissions):
         view.update(
             prompt="",
             title="Restricted investigation",
@@ -67,12 +86,6 @@ def project_task(repo, p, task, *, summary=False):
         view.update(
             result=None, route=None, plan=None, prompt="", attachments=[], attachment_ids=[]
         )
-    elif task.get("route"):
-        policy = PolicyEngine(repo)
-        for source in task["route"]["permitted_sources"]:
-            if policy.evaluate(p, read_action(source), source, task["purpose"]).decision != "ALLOW":
-                view.update(result=None, route=None, plan=None, redacted=True)
-                break
     return view
 
 
@@ -80,6 +93,7 @@ def visible_events(repo, p, events):
     if not valid_subject(p):
         return []
     tasks = {}
+    permissions = {}
     result = []
     for e in events:
         if e.get("tenant_id") != p.tenant_id:
@@ -89,7 +103,11 @@ def visible_events(repo, p, events):
         if task_id:
             if task_id not in tasks:
                 task = repo.get("tasks", task_id)
-                tasks[task_id] = project_task(repo, p, task) if visible(p, task) else None
+                tasks[task_id] = (
+                    project_task(repo, p, task, summary=True, permissions=permissions)
+                    if visible(p, task)
+                    else None
+                )
             task = tasks[task_id]
             if not task:
                 continue

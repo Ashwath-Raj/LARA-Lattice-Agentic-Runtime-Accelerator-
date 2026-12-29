@@ -2,7 +2,13 @@
 
 from backend.app.core.errors import ConflictError, NotFoundError, PolicyDeniedError, ValidationError
 from backend.app.repositories.base import get_repository, tenant_key
-from backend.app.services.access import can_read_work, project_task, require_task, visible
+from backend.app.services.access import (
+    can_read_work,
+    project_task,
+    require_task,
+    sources_visible,
+    visible,
+)
 from backend.app.services.audit import AuditService, now_iso
 from backend.app.services.highways import HighwayResolver
 from backend.app.services.identity import IdentityService
@@ -109,9 +115,9 @@ class ApprovalService:
             raise ConflictError("The verified draft changed. Request a new investigation.")
         return route, checks
 
-    def view(self, p, approval_id, *, detail=True):
+    def view(self, p, approval_id, *, detail=True, permissions=None):
         record, task = self._pair(p, approval_id)
-        readable = can_read_work(p, task) and not project_task(self.repo, p, task).get("redacted")
+        readable = sources_visible(self.repo, p, task, permissions)
         can_decide = bool(
             readable
             and "supervisor" in p.roles
@@ -145,8 +151,9 @@ class ApprovalService:
 
     def list(self, p):
         rows = self.repo.list("approvals", {"tenant_id": p.tenant_id})
+        permissions = {}
         return [
-            self.view(p, row["approval_id"], detail=False)
+            self.view(p, row["approval_id"], detail=False, permissions=permissions)
             for row in sorted(rows, key=lambda x: x["created_at"], reverse=True)
             if visible(p, self.repo.get("tasks", row["task_id"]))
         ]

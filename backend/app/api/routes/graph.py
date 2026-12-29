@@ -14,7 +14,7 @@ from backend.app.schemas.highways import (
     Node,
     RouteResolveResponse,
 )
-from backend.app.services.access import can_read_work, require_task
+from backend.app.services.access import require_task, sources_visible
 from backend.app.services.audit import AuditService
 from backend.app.services.highways import HighwayResolver
 from backend.app.services.planning import Purpose, make_plan
@@ -53,7 +53,7 @@ def edges(principal: Principal = Depends(get_current_principal)):
 @router.get("/routes/resolve", response_model=RouteResolveResponse)
 def resolve(task_id: str, principal: Principal = Depends(get_current_principal)):
     task = require_task(highways.repo, principal, task_id)
-    if not can_read_work(principal, task):
+    if not sources_visible(highways.repo, principal, task):
         raise PolicyDeniedError("The investigation is outside your operational scope")
     plan = make_plan(
         task["prompt"],

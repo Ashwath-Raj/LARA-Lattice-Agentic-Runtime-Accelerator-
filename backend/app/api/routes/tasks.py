@@ -30,8 +30,11 @@ RequestKey = Annotated[str | None, Header(alias="Idempotency-Key", min_length=8,
 @router.get("", response_model=list[TaskResponse])
 def list_tasks(principal: Actor):
     tasks = repo.list("tasks", {"tenant_id": principal.tenant_id})
+    permissions = {}
     return [
-        project_task(repo, principal, orchestrator.expire_if_needed(t), summary=True)
+        project_task(
+            repo, principal, orchestrator.expire_if_needed(t), summary=True, permissions=permissions
+        )
         for t in sorted(tasks, key=lambda t: t["created_at"], reverse=True)
         if visible(principal, t)
     ]
