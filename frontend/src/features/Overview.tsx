@@ -1,10 +1,9 @@
+import { specialistIcon } from '../components/specialists'
 import { useState } from 'react'
 import {
   Activity,
   ArrowRight,
   BookOpenCheck,
-  ChartNoAxesCombined,
-  CheckCheck,
   ChevronRight,
   CircleCheckBig,
   ClipboardList,
@@ -14,7 +13,6 @@ import {
   LockKeyhole,
   Plus,
   Search,
-  type LucideIcon,
 } from 'lucide-react'
 import type { Highway, Task } from '../api/domain'
 import { useQuery } from '../api/runtime'
@@ -34,34 +32,46 @@ import {
 } from '../components/navigation'
 import './overview.css'
 
-const icons: Record<string, LucideIcon> = {
-  'agent:research': Search,
-  'agent:analysis': ChartNoAxesCombined,
-  'agent:verification': CheckCheck,
-}
 export function RouteStrip({ route }: { route: Highway }) {
   const nodes = route.selected_path
     .map((id) => route.nodes.find((node) => node.node_id === id))
-    .filter((n) => n && ['agent', 'workflow'].includes(n.type))
+    .filter((node) => node !== undefined)
+    .filter((node) => node.type === 'agent' || node.type === 'workflow')
   if (!nodes.length)
     return <p className="muted-text small">This request has no authorised agent path.</p>
   return (
-    <div className="route-strip" aria-label="Selected delegation path">
+    <ol className="route-strip" aria-label="Selected delegation path">
       {nodes.map((node, i) => {
-        const Icon = icons[node!.node_id] || ClipboardList
+        const specialist = specialistIcon(node.node_id)
+        const Icon = specialist ?? ClipboardList
         const linked = route.edges.some(
-          (e) => e.selected && e.source === nodes[i - 1]?.node_id && e.target === node!.node_id,
+          (edge) =>
+            edge.selected && edge.source === nodes[i - 1]?.node_id && edge.target === node.node_id,
         )
+        const stage =
+          specialist &&
+          route.selected_paths.find(
+            (p) => p.path.at(-1) === node.node_id && 'agent:' + p.capability === node.node_id,
+          )
+        const name = node.type === 'workflow' ? 'Request' : label(node.node_id)
         return (
-          <div key={node!.node_id} className={linked ? 'connected' : ''}>
-            <div className={'node-icon ' + node!.type}>
-              <Icon size={24} />
-            </div>
-            <strong>{node!.type === 'workflow' ? 'Request' : label(node!.node_id)}</strong>
-          </div>
+          <li key={node.node_id} className={linked ? 'connected' : ''}>
+            <Link
+              aria-label={stage ? 'Trace ' + name + ' on the route map' : 'Open route map for ' + name}
+              href={
+                routeLink(route.task_id) +
+                (stage ? '&stage=' + encodeURIComponent(stage.capability) : '')
+              }
+            >
+              <span className={'node-icon ' + node.type} data-node={node.node_id}>
+                <Icon size={23} />
+              </span>
+              <strong>{name}</strong>
+            </Link>
+          </li>
         )
       })}
-    </div>
+    </ol>
   )
 }
 export function StartLink() {

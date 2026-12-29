@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  ArrowLeft,
   ArrowRight,
   CircleOff,
   Fingerprint,
@@ -72,12 +73,16 @@ function Paths({ route, paths }: { route: Highway; paths: PathScore[] }) {
           </summary>
           <div className="stack-sm">
             <div className="row path-steps">
-              {step.path.map((id, j) => (
-                <span key={id}>
-                  {j > 0 && <ArrowRight size={14} />}
-                  {route.nodes.find((n) => n.node_id === id)?.label || label(id)}
-                </span>
-              ))}
+              {step.path.map((id, j) => {
+                const edge = j > 0 && route.edges.find((e) => e.edge_id === step.edge_ids[j - 1])
+                const Direction = edge && edge.source === id ? ArrowLeft : ArrowRight
+                return (
+                  <span key={id}>
+                    {edge && <Direction size={14} aria-label={edge.source === id ? 'from' : 'to'} />}
+                    {route.nodes.find((n) => n.node_id === id)?.label || label(id)}
+                  </span>
+                )
+              })}
             </div>
             <FactorBars scores={step.score_components} />
             <code>{step.edge_ids.join(' · ')}</code>
@@ -190,8 +195,8 @@ function RouteReport({
         <Panel title="Capability paths">
           <div className="stack-sm">
             <p className="small-note">
-              Expand a capability to inspect the dependencies LARA followed and the factors behind its
-              score.
+              Expand a capability to check its score. Arrows show the direction of each connection on the
+              map.
             </p>
             <Segments<'chosen' | 'other'>
               name="Path type"
@@ -454,7 +459,7 @@ export default function Highways({ params }: { params: URLSearchParams }) {
     <>
       <PageTitle
         title="Information Highways"
-        description="See how LARA routes work through the records, agents and tools your identity can use."
+        description="Trace the records, specialists and tools available to your role."
         actions={
           user.synthetic && (
             <Button kind="muted" onClick={switchAccount}>

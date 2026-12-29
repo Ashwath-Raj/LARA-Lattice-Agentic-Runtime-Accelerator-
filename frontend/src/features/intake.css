@@ -1,6 +1,3 @@
-.jump.back {
-  margin-bottom: 9px;
-}
 .purpose-select {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

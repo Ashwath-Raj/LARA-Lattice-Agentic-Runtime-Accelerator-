@@ -1,14 +1,6 @@
+import { specialistIcon } from '../components/specialists'
 import { useState } from 'react'
-import {
-  BookOpen,
-  ChartNoAxesCombined,
-  ChevronRight,
-  FlaskConical,
-  History,
-  Search,
-  ShieldCheck,
-  Wrench,
-} from 'lucide-react'
+import { BookOpen, ChevronRight, FlaskConical, History, Wrench } from 'lucide-react'
 import type { Agent, Delegation, Task } from '../api/domain'
 import { useQuery } from '../api/runtime'
 import { has, isRunning, label, Link, taskLink } from '../components/navigation'
@@ -72,18 +64,13 @@ function HistoryDialog({ agent, onClose }: { agent: Agent; onClose: () => void }
     </Dialog>
   )
 }
-const symbols: Record<string, typeof Search> = {
-  'agent:research': Search,
-  'agent:analysis': ChartNoAxesCombined,
-  'agent:verification': ShieldCheck,
-}
 function AgentCard({ agent }: { agent: Agent }) {
   const [show, setShow] = useState(false)
-  const Icon = symbols[agent.agent_id] || BookOpen
+  const Icon = specialistIcon(agent.agent_id) || BookOpen
   return (
     <Panel className="agent-card">
       <div className="row between">
-        <span className={'agent-symbol ' + agent.role}>
+        <span className="agent-symbol" data-node={agent.agent_id}>
           <Icon size={25} />
         </span>
         <Status value={agent.status} />

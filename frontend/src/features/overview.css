@@ -62,21 +62,27 @@
   margin-top: 10px;
 }
 .route-strip {
+  --node-size: 48px;
   display: flex;
-  justify-content: center;
-  background-color: #f6f9f3;
-  background-image: radial-gradient(#c7d2c2 0.75px, transparent 0.8px);
-  background-size: 14px 14px;
-  border-radius: 17px;
-  padding: 22px 8px;
-  overflow: hidden;
+  list-style: none;
+  margin: 0;
+  background: var(--map-grid) 0 0 / 15px 15px var(--map-surface);
+  border: 1px solid var(--divider);
+  border-radius: 13px;
+  padding: 19px 6px;
 }
-.route-strip > div {
+.route-strip li {
   flex: 1;
   position: relative;
+  min-width: 0;
+}
+.route-strip a {
   display: grid;
   justify-items: center;
   gap: 9px;
+  color: var(--ink);
+  text-decoration: none;
+  border-radius: 9px;
 }
 .route-strip strong {
   font-size: 12px;
@@ -87,35 +93,43 @@
   display: grid;
   position: relative;
   place-items: center;
-  border-radius: 17px;
-  width: 51px;
-  height: 51px;
+  border-radius: var(--node-shape, 25%);
+  width: var(--node-size);
+  height: var(--node-size);
   z-index: 1;
-  background: var(--lilac);
+  background: var(--node-fill, var(--lilac));
+  box-shadow: 0 2px 0 #151d3610;
+}
+.route-strip a:is(:hover, :focus-visible) strong {
+  color: var(--blue-dark);
+  text-decoration: underline;
+}
+.route-strip a:is(:hover, :focus-visible) .node-icon {
+  box-shadow: 0 0 0 2px var(--ink);
 }
 .route-strip .workflow {
   background: var(--blue);
   color: white;
 }
-.route-strip .connected::before {
+.route-strip .connected::before,
+.route-strip .connected::after {
   content: '';
+  pointer-events: none;
   position: absolute;
-  top: 24px;
-  height: 4px;
+  top: calc(var(--node-size) / 2);
+  transform: translateY(-50%);
+}
+.route-strip .connected::before {
+  height: 3px;
   width: 100%;
   right: 50%;
   background: var(--cyan);
 }
 .route-strip .connected::after {
-  content: '';
-  position: absolute;
-  top: 21px;
-  right: calc(50% + 25px);
-  width: 0;
-  height: 0;
+  right: calc(50% + var(--node-size) / 2);
   border: 5px solid transparent;
   border-right: 0;
-  border-left: 7px solid var(--cyan);
+  border-left: 7px solid #0087ad;
 }
 .summary-side {
   display: flex;
@@ -340,27 +354,14 @@
     gap: 16px;
   }
   .route-strip {
-    padding: 20px 0;
-    margin-inline: -5px;
+    --node-size: 38px;
+    padding: 16px 0;
+    margin-inline: -4px;
   }
   .route-strip strong {
-    font-size: 10px;
-  }
-  .route-strip .node-icon {
-    width: 40px;
-    height: 40px;
-    border-radius: 13px;
+    font-size: 11px;
   }
   .route-strip .node-icon svg {
     width: 19px;
-  }
-  .route-strip .connected::before {
-    top: 19px;
-    height: 3px;
-  }
-  .route-strip .connected::after {
-    top: 16px;
-    right: calc(50% + 19px);
-    border-width: 4px 0 4px 6px;
   }
 }

@@ -63,3 +63,16 @@
     --gap: 14px;
   }
 }
+
+[data-node='agent:research'] {
+  --node-fill: var(--lilac);
+  --node-shape: 30%;
+}
+[data-node='agent:analysis'] {
+  --node-fill: #9de6fa;
+  --node-shape: 50%;
+}
+[data-node='agent:verification'] {
+  --node-fill: var(--lime);
+  --node-shape: 26% 26% 50% 50%;
+}

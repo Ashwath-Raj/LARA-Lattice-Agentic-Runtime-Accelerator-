@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -9,6 +9,7 @@ import {
   FileSearch,
   Focus,
   List,
+  Maximize2,
   Minus,
   Network,
   Plus,
@@ -16,11 +17,14 @@ import {
   UserRoundCog,
   Waypoints,
   Wrench,
+  Route,
+  X,
   type LucideIcon,
 } from 'lucide-react'
-import type { Highway, HighwayEdge, HighwayNode } from '../../api/domain'
-import { label } from '../../components/navigation'
-import { Badge, Clipboard, Empty, Meta, Panel, Segments, pct } from '../../components/ui'
+import type { Highway, HighwayEdge, HighwayNode, PathScore } from '../../api/domain'
+import { go, label, useLocation } from '../../components/navigation'
+import { specialistIcon } from '../../components/specialists'
+import { Badge, Clipboard, Dialog, Empty, Meta, Panel, Segments, pct } from '../../components/ui'
 import './graph.css'
 
 const icons: Record<string, LucideIcon> = {
@@ -34,12 +38,12 @@ const icons: Record<string, LucideIcon> = {
   'source:sop-current': BookOpenCheck,
 }
 function Glyph({ node, size = 19 }: { node: HighwayNode; size?: number }) {
-  const Icon = icons[node.node_id] || icons[node.type] || Network
+  const Icon = specialistIcon(node.node_id) || icons[node.node_id] || icons[node.type] || Network
   return <Icon size={size} />
 }
 type Point = { x: number; y: number; node: HighwayNode; width: number }
-const height = 438
-const tile = 82
+const height = 376
+const tile = 72
 // Geometry is based solely on the permitted subgraph. Its edges retain the source
 // system's direction, including context flowing from a record into its consumer.
 function layout(nodes: HighwayNode[]) {
@@ -62,9 +66,9 @@ function layout(nodes: HighwayNode[]) {
       }),
     )
   }
-  row(inputs, 61, 0.98, 0.01, 145)
-  row(agents, 219, 1, 0, 148)
-  row(tools, 377, tools.length < 4 ? 0.78 : 0.96, tools.length < 4 ? 0.11 : 0.02, 146)
+  row(inputs, 52, 0.98, 0.01, 145)
+  row(agents, 188, 1, 0, 148)
+  row(tools, 324, tools.length < 4 ? 0.78 : 0.96, tools.length < 4 ? 0.11 : 0.02, 146)
   return { width, positions }
 }
 function pathFor(edge: HighwayEdge, positions: Point[], edges: HighwayEdge[]) {
@@ -103,7 +107,7 @@ function pathFor(edge: HighwayEdge, positions: Point[], edges: HighwayEdge[]) {
     y: half - 10,
   }
 }
-type GraphProps = { route: Highway; selected?: string; select: (id: string) => void }
+type GraphProps = { route: Highway; trace?: PathScore; selected?: string; select: (id: string) => void }
 const relationships: Record<string, string> = {
   provides_context: 'Context',
   can_delegate_to: 'Delegate',
@@ -111,15 +115,20 @@ const relationships: Record<string, string> = {
   can_invoke: 'Invoke',
   depends_on: 'Depends on',
 }
-function Diagram({ route, selected, select }: GraphProps) {
+function Diagram({ route, selected, select, trace }: GraphProps) {
   const [zoom, changeZoom] = useState(1)
   const view = useRef<HTMLDivElement>(null)
   const uid = useId().replaceAll(':', '')
   const { width, positions } = layout(route.nodes)
   const [hovered, hover] = useState('')
   const focus = hovered || selected
+  // A trace follows the server's edge IDs. A source may point into the consuming
+  // agent even when that agent appears first in the capability's traversal.
+  const traced = new Set(trace?.edge_ids)
   const edges = [...route.edges].sort((a, b) => Number(a.selected) - Number(b.selected))
-  const connections = edges.filter((e) => focus === e.source || focus === e.target)
+  const connections = edges.filter((e) =>
+    trace ? traced.has(e.edge_id) : focus === e.source || focus === e.target,
+  )
   const connected = connections.flatMap((e) => [e.source, e.target])
   const move = (left: number, top = 0) => view.current?.scrollBy({ left, top })
   const controls = [
@@ -148,7 +157,13 @@ function Diagram({ route, selected, select }: GraphProps) {
   ]
   return (
     <>
-      <div className="graph-viewport" ref={view} tabIndex={0} aria-label="Scrollable route map">
+      <div
+        className="graph-viewport"
+        ref={view}
+        tabIndex={0}
+        role="region"
+        aria-label="Scrollable route map"
+      >
         <div
           className="diagram"
           style={{
@@ -190,14 +205,18 @@ function Diagram({ route, selected, select }: GraphProps) {
               const active = connections.includes(edge)
               const text = relationships[edge.edge_type] || label(edge.edge_type)
               return (
-                <g key={edge.edge_id} opacity={focus && !active ? 0.22 : 1}>
+                <g
+                  key={edge.edge_id}
+                  data-traced={trace ? active : undefined}
+                  opacity={(trace || focus) && !active ? 0.16 : 1}
+                >
                   <title>
                     {label(edge.source) + ' → ' + label(edge.target) + ' · ' + label(edge.edge_type)}
                   </title>
                   <path
                     d={path.line}
                     stroke={edge.selected ? '#00b9e8' : '#7b807e'}
-                    strokeWidth={edge.selected ? 5 : 2.5}
+                    strokeWidth={active ? 5 : edge.selected ? 3.5 : 2.3}
                     fill="none"
                     strokeDasharray={edge.selected ? undefined : '6 5'}
                     markerEnd={'url(#' + uid + (edge.selected ? 'solid' : 'dashed') + ')'}
@@ -212,7 +231,10 @@ function Diagram({ route, selected, select }: GraphProps) {
             })}
           </svg>
           {positions.map(({ x, y, node, width: w }) => {
-            const dim = focus && node.node_id !== focus && !connected.includes(node.node_id)
+            const offPath = !!trace && !trace.path.includes(node.node_id)
+            const dim = trace
+              ? offPath
+              : focus && node.node_id !== focus && !connected.includes(node.node_id)
             return (
               <button
                 type="button"
@@ -220,6 +242,9 @@ function Diagram({ route, selected, select }: GraphProps) {
                   'graph-node ' + node.type + (node.selected ? '' : ' alternate') + (dim ? ' dim' : '')
                 }
                 key={node.node_id}
+                data-node={node.node_id}
+                data-traced={trace ? !offPath : undefined}
+                disabled={offPath}
                 aria-pressed={selected === node.node_id}
                 aria-label={node.label + ' · ' + label(node.type)}
                 style={
@@ -230,6 +255,8 @@ function Diagram({ route, selected, select }: GraphProps) {
                     height: (tile / height) * 100 + '%',
                   } as CSSProperties
                 }
+                onFocus={() => hover(node.node_id)}
+                onBlur={() => hover('')}
                 onMouseEnter={() => hover(node.node_id)}
                 onMouseLeave={() => hover('')}
                 onClick={() => select(node.node_id)}
@@ -247,6 +274,7 @@ function Diagram({ route, selected, select }: GraphProps) {
           <span>Alternative</span>
         </div>
         <div className="row graph-controls">
+          <output aria-label="Map zoom">{Math.round(zoom * 100)}%</output>
           {controls.map(({ Icon, click, disabled, label: name }) => (
             <button
               className="icon-btn"
@@ -268,9 +296,11 @@ function Diagram({ route, selected, select }: GraphProps) {
 function EdgeList({
   route,
   edges = route.edges,
+  selected,
   select,
 }: {
   route: Highway
+  selected?: string
   edges?: HighwayEdge[]
   select: (key: string) => void
 }) {
@@ -279,12 +309,16 @@ function EdgeList({
     <div className="edge-list">
       {edges.map((edge) => (
         <div key={edge.edge_id}>
-          <button onClick={() => select(edge.source)}>{name(edge.source)}</button>
+          <button aria-pressed={selected === edge.source} onClick={() => select(edge.source)}>
+            {name(edge.source)}
+          </button>
           <span>
             <ArrowRight size={15} />
             {label(edge.edge_type)}
           </span>
-          <button onClick={() => select(edge.target)}>{name(edge.target)}</button>
+          <button aria-pressed={selected === edge.target} onClick={() => select(edge.target)}>
+            {name(edge.target)}
+          </button>
           <Badge tone={edge.selected ? 'info' : 'neutral'}>
             {edge.selected ? 'Selected' : 'Alternative'}
           </Badge>
@@ -338,7 +372,7 @@ function Inspector({
             ))}
           </div>
         </div>
-        <EdgeList route={route} edges={edges} select={select} />
+        <EdgeList route={route} edges={edges} selected={node.node_id} select={select} />
       </div>
     </section>
   )
@@ -347,35 +381,127 @@ export default function Graph({ route }: { route: Highway }) {
   const [mode, show] = useState<'graph' | 'list'>(() =>
     window.matchMedia?.('(max-width: 720px)').matches ? 'list' : 'graph',
   )
+  const [expanded, expand] = useState(false)
   const [selected, select] = useState('')
+  const expandButton = useRef<HTMLButtonElement>(null)
+  const { params, section } = useLocation()
+  const stage =
+    section === 'highways' && params.get('task') === route.task_id ? params.get('stage') : null
+  const initial = route.selected_paths.findIndex(
+    (p) => p.capability === stage && specialistIcon('agent:' + stage),
+  )
+  const [pathKey, setPathKey] = useState(initial < 0 ? '' : 'chosen-' + initial)
+  const picker = useRef<HTMLSelectElement>(null)
+  const choices = [
+    { id: 'chosen', label: 'Selected paths', items: route.selected_paths },
+    { id: 'alternative', label: 'Alternative paths', items: route.alternatives },
+  ].map((group) => ({
+    ...group,
+    items: group.items.map((path, i) => ({ path, key: group.id + '-' + i })),
+  }))
+  const trace = choices.flatMap((group) => group.items).find((item) => item.key === pathKey)?.path
+  const visibleEdges = trace
+    ? trace.edge_ids.flatMap((id) => route.edges.filter((e) => e.edge_id === id))
+    : route.edges
+  function changePath(key: string) {
+    setPathKey(key)
+    select('')
+    if (stage) {
+      params.delete('stage')
+      go('/app/highways?' + params.toString(), true)
+    }
+  }
+  useEffect(() => {
+    if (stage && initial >= 0) {
+      picker.current?.focus({ preventScroll: true })
+      picker.current?.closest('.graph-panel')?.scrollIntoView({ block: 'start' })
+    }
+  }, [stage, initial])
   const node = route.nodes.find((n) => n.node_id === selected)
   const choose = (key: string) => select((current) => (current === key ? '' : key))
-  return (
+  const map = (
     <Panel
       className="graph-panel"
-      title="Route map"
+      title={expanded ? undefined : 'Route map'}
       action={
-        <Segments<'graph' | 'list'>
-          name="Route view"
-          value={mode}
-          onChange={show}
-          items={[
-            [
-              'graph',
-              <>
-                <Waypoints size={16} />
-                Graph
-              </>,
-            ],
-            [
-              'list',
-              <>
-                <List size={16} />
-                List
-              </>,
-            ],
-          ]}
-        />
+        <>
+          {choices.some((group) => group.items.length > 0) && (
+            <div className="trace-tools">
+              <label>
+                <Route size={17} /> Trace a path
+                <select ref={picker} value={pathKey} onChange={(e) => changePath(e.target.value)}>
+                  <option value="">All connections</option>
+                  {choices
+                    .filter((group) => group.items.length)
+                    .map((group) => (
+                      <optgroup key={group.id} label={group.label}>
+                        {group.items.map(({ path, key }) => (
+                          <option key={key} value={key}>
+                            {label(path.capability)} · {pct(path.score)}
+                            {group.id === 'alternative' ? ' · Alternative' : ''}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                </select>
+              </label>
+              <span role="status">
+                {trace ? trace.path.length : route.nodes.length} nodes
+                {' · '}
+                {visibleEdges.length} {visibleEdges.length === 1 ? 'connection' : 'connections'}
+              </span>
+              {trace && (
+                <button
+                  className="btn plain compact"
+                  type="button"
+                  onClick={() => {
+                    changePath('')
+                    picker.current?.focus()
+                  }}
+                >
+                  <X size={15} />
+                  Clear trace
+                </button>
+              )}
+            </div>
+          )}
+          <div className="view-tools">
+            <Segments<'graph' | 'list'>
+              name="Route view"
+              value={mode}
+              onChange={show}
+              items={[
+                [
+                  'graph',
+                  <>
+                    <Waypoints size={16} />
+                    Graph
+                  </>,
+                ],
+                [
+                  'list',
+                  <>
+                    <List size={16} />
+                    List
+                  </>,
+                ],
+              ]}
+            />
+
+            {!expanded && !!route.nodes.length && (
+              <button
+                ref={expandButton}
+                type="button"
+                className="icon-btn"
+                aria-label="Expand route map"
+                title="Expand route map"
+                onClick={() => expand(true)}
+              >
+                <Maximize2 size={17} />
+              </button>
+            )}
+          </div>
+        </>
       }
     >
       {!route.nodes.length ? (
@@ -385,12 +511,16 @@ export default function Graph({ route }: { route: Highway }) {
       ) : (
         <>
           {mode === 'graph' ? (
-            <Diagram route={route} selected={selected} select={choose} />
+            <Diagram key={pathKey} route={route} trace={trace} selected={selected} select={choose} />
           ) : (
-            <EdgeList route={route} select={choose} />
+            <EdgeList route={route} edges={visibleEdges} selected={selected} select={choose} />
           )}
           {node ? (
-            <Inspector route={route} node={node} select={choose} />
+            <Inspector
+              route={trace ? { ...route, edges: visibleEdges } : route}
+              node={node}
+              select={choose}
+            />
           ) : (
             <p className="graph-caption">
               Select a node to see its permissions, capabilities and connections.
@@ -399,5 +529,20 @@ export default function Graph({ route }: { route: Highway }) {
         </>
       )}
     </Panel>
+  )
+
+  return expanded ? (
+    <Dialog
+      className="expanded-map"
+      title="Route map"
+      onClose={() => {
+        expand(false)
+        requestAnimationFrame(() => expandButton.current?.focus())
+      }}
+    >
+      {map}
+    </Dialog>
+  ) : (
+    map
   )
 }

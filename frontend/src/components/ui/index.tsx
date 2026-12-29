@@ -129,7 +129,7 @@ export function Panel({
     <section className={'panel ' + className} {...rest}>
       {(title || action) && (
         <div className="panel-head">
-          <h2>{title}</h2>
+          {title && <h2>{title}</h2>}
           {action}
         </div>
       )}

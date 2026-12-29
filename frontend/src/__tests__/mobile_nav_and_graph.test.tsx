@@ -33,3 +33,61 @@ it('pans the graph and exposes the selected node to keyboard and screen reader u
   fireEvent.click(screen.getByRole('button', { name: 'List' }))
   expect(screen.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true')
 })
+
+it('traces a single path by edge ID in the map and list, including source-to-agent edges', () => {
+  const data = route()
+  data.nodes.push({
+    ...data.nodes[1],
+    node_id: 'source:history',
+    type: 'source',
+    label: 'Repair history',
+  })
+  data.edges.push({
+    ...data.edges[0],
+    edge_id: 'edge:2',
+    source: 'source:history',
+    edge_type: 'provides_context',
+    selected: false,
+  })
+  data.alternatives.push({
+    ...data.selected_paths[0],
+    capability: 'history',
+    path: ['agent:research', 'source:history'],
+    edge_ids: ['edge:2'],
+  })
+  const { container } = render(<Graph route={data} />)
+  const picker = screen.getByRole('combobox', { name: 'Trace a path' })
+  fireEvent.change(picker, { target: { value: 'alternative-0' } })
+  expect(container.querySelectorAll('g[data-traced="true"]')).toHaveLength(1)
+  expect(screen.getByRole('button', { name: /Inspect record/ })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'List' }))
+  expect(screen.queryByText('Inspect record')).toBeNull()
+  expect(Array.from(container.querySelectorAll('.edge-list button'), (el) => el.textContent)).toEqual([
+    'Repair history',
+    'Research specialist',
+  ])
+  fireEvent.click(screen.getByRole('button', { name: 'Repair history' }))
+  expect(screen.getByRole('region', { name: 'Selected node details' })).toHaveTextContent(
+    'Repair history',
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Clear trace' }))
+  expect(picker).toHaveFocus()
+  expect(screen.queryByRole('region', { name: 'Selected node details' })).toBeNull()
+  expect(screen.getByText('Inspect record')).toBeVisible()
+})
+
+it('opens the requested stage only for the matching investigation and keeps it in expanded view', () => {
+  history.replaceState(null, '', '/app/highways?task=tsk_1&stage=research')
+  const { unmount } = render(<Graph route={{ ...route(), task_id: 'tsk_2' }} />)
+  expect(screen.getByRole('combobox')).toHaveValue('')
+  unmount()
+  render(<Graph route={{ ...route(), task_id: 'tsk_1' }} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Expand route map' }))
+  const dialog = screen.getByRole('dialog', { name: 'Route map' })
+  expect(within(dialog).getByRole('combobox')).toHaveValue('chosen-0')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'List' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+  expect(screen.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(screen.getByRole('button', { name: 'Clear trace' }))
+  expect(location.search).toBe('?task=tsk_1')
+})

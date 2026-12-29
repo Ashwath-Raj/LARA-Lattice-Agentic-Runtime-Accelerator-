@@ -447,6 +447,9 @@ details[open] > summary {
   text-align: left;
   gap: 6px;
 }
+.jump.back {
+  margin-bottom: 9px;
+}
 .jump:hover {
   text-decoration: underline;
 }
