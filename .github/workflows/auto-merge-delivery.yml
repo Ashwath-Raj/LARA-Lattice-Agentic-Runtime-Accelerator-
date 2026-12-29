@@ -1,0 +1,74 @@
+name: Deliver auto-merged main
+
+"on":
+  workflow_run:
+    workflows: [Portable CI and delivery, Enable native auto-merge]
+    types: [completed]
+    branches-ignore: [main]
+
+permissions: {}
+
+jobs:
+  delivery:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id
+    concurrency:
+      group: auto-merge-delivery-${{ github.event.workflow_run.head_sha }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    steps:
+      # No checkout, cache or PR artifacts. Never dispatch a branch supplied by the PR.
+      - name: Start delivery if GitHub suppressed the bot's push event
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          SOURCE: ${{ github.event.workflow_run.name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          # workflow_run.pull_requests can be empty by the time an auto-merge closes the PR.
+          number=$(gh api "$repo/commits/$HEAD_SHA/pulls" | jq -r '
+            [.[] | select(.base.ref == "main" and .head.sha == env.HEAD_SHA and
+              .head.repo.id == .base.repo.id)] | max_by(.number) | .number // empty')
+          [[ "$number" =~ ^[1-9][0-9]*$ ]] || exit 0
+
+          # Usually CI finishes last. A draft marked ready after green CI can merge
+          # immediately, so the enrollment workflow can also trigger this check.
+          for attempt in {1..15}; do
+            pr=$(gh api "$repo/pulls/$number")
+            if jq -e '.merged' <<< "$pr" > /dev/null; then break; fi
+            if [[ "$SOURCE" != 'Portable CI and delivery' ]] || ! jq -e '
+              .state == "open" and .draft == false and .head.sha == env.HEAD_SHA and
+              .auto_merge.enabled_by.login == "github-actions[bot]"
+            ' <<< "$pr" > /dev/null; then exit 0; fi
+            if [[ "$attempt" == 15 ]]; then
+              echo "PR is still waiting on branch protection."
+              exit 0
+            fi
+            sleep 4
+          done
+          merged=$(jq -r 'select(.base.ref == "main" and .head.sha == env.HEAD_SHA and
+            .merged_by.login == "github-actions[bot]") | .merge_commit_sha' <<< "$pr")
+          [[ "$merged" =~ ^[0-9a-f]{40}$ ]] || exit 0
+          workflow="$repo/actions/workflows/portable-build.yml"
+          runs=$(gh api "$workflow/runs?head_sha=$merged&branch=main" | jq '
+            [.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")] | length')
+          if [[ "$runs" != 0 ]]; then
+            echo "Main delivery already exists for $merged."
+            exit 0
+          fi
+          if [[ "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" != "$merged" ]]; then
+            echo "Main already advanced beyond this merge."
+            exit 0
+          fi
+          gh api --method POST "$workflow/dispatches" -f ref=main
+          echo "Requested main delivery for PR #$number at $merged." >> "$GITHUB_STEP_SUMMARY"
