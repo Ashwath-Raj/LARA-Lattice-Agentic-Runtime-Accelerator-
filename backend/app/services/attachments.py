@@ -76,7 +76,11 @@ def owned_attachment(repo, principal, file_id):
 def read_attachment(meta):
     data, _ = get_storage_adapter().download_file(meta["file_id"])
     if len(data) != meta["size_bytes"] or sha256(data).hexdigest() != meta["sha256"]:
-        raise StorageError("Attachment failed its integrity check")
+        raise StorageError(
+            "Attachment failed its integrity check",
+            code="ATTACHMENT_INTEGRITY_ERROR",
+            status_code=503,
+        )
     return data
 
 

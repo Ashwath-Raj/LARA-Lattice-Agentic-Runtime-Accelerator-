@@ -23,8 +23,14 @@ def test_file_upload_and_download(client, login, tmp_path):
     downloaded = client.get(url)
     assert downloaded.content == b"simple synthetic field note"
     assert downloaded.headers["content-disposition"].startswith("attachment")
-    path.write_bytes(b"modified")
-    assert client.get(url).status_code == 503
+    # Both a truncated object and a same-length replacement must be withheld.
+    for changed in (b"modified", b"X" * len(downloaded.content)):
+        path.write_bytes(changed)
+        failed = client.get(url)
+        assert failed.status_code == 503
+        assert failed.json()["error"]["code"] == "ATTACHMENT_INTEGRITY_ERROR"
+        assert "content-disposition" not in failed.headers
+        assert changed not in failed.content
 
 
 @pytest.mark.parametrize(
