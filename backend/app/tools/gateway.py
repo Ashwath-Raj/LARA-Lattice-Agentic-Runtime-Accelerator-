@@ -17,8 +17,8 @@ from backend.app.domain.models import PolicyDecisionEnum, Principal
 from backend.app.repositories.base import get_repository
 from backend.app.services.access import can_read_work, require_task
 from backend.app.services.audit import AuditService
-from backend.app.services.policy import PolicyEngine, entitled
-from backend.app.services.workflow import RUNNING, expired
+from backend.app.services.policy import PolicyEngine, active_tool_grant, entitled
+from backend.app.services.workflow import expired
 
 
 class ToolGateway:
@@ -326,7 +326,7 @@ class ToolGateway:
                 "risk_level": "READ",
                 "execution_mode": "IN_PROCESS",
                 "requires_approval": False,
-                "input_schema": {"query": "string"},
+                "input_schema": {},
                 "action": "source.read",
             },
             {
@@ -475,15 +475,29 @@ class ToolGateway:
             if args or task["status"] != "AWAITING_APPROVAL":
                 raise PolicyDeniedError("Only a verified draft can enter the approval queue")
             return {"status": "REQUIRE_APPROVAL", "approval_id": task["result"]["approval_id"]}
-        if task["status"] not in RUNNING or expired(task["deadline"]) or not task.get("route"):
+        if not active_tool_grant(self.repo, principal, task, task["purpose"]):
+            self.audit.record_event(
+                "TOOL_DENIED",
+                principal.principal_id,
+                tenant_id=principal.tenant_id,
+                task_id=task_id,
+                trace_id=task["trace_id"],
+                action="tool.access",
+                policy_decision="DENY",
+                reason_code="INACTIVE_TASK_GRANT",
+            )
             raise ConflictError("No active task delegation")
         if tool_id in {"tool:calculator-safe", "calculator.safe"}:
+            if set(args) != {"expression"}:
+                raise ValidationError("Supply only the arithmetic expression")
             if "tool:calculator-safe" not in task["route"]["permitted_tools"]:
                 raise PolicyDeniedError()
             return self.execute_calculator(
                 principal, task_id, args.get("expression", ""), task=task
             )
         if tool_id == "source.read_authorized":
+            if args and args != {"query": task["prompt"]}:
+                raise ValidationError("Retrieval is limited to the original task request")
             from backend.app.services.highways import HighwayResolver
             from backend.app.services.planning import WorkPlan
 

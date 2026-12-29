@@ -92,6 +92,35 @@ def matches_work(p, row):
     )
 
 
+def active_tool_grant(repo, p, task, purpose):
+    """A route grants tool use only to its original owner for this live execution."""
+    route = (task or {}).get("route") or {}
+    if (
+        not task
+        or not valid_subject(p)
+        or not matches_work(p, task)
+        or task.get("created_by") != p.principal_id
+        or task.get("credential_version") != p.credential_version
+        or task.get("status") not in {"RETRIEVING", "DELEGATING", "VERIFYING"}
+        or clearance(p) < LEVELS.get(task.get("classification"), 100)
+        or purpose not in WORK_PURPOSES
+        or task["purpose"] != purpose
+        or route.get("purpose") != purpose
+        or route.get("task_id") != task["task_id"]
+        or route.get("principal_id") != p.principal_id
+        or route.get("status") != "RESOLVED"
+        or datetime.fromisoformat(task["deadline"]) <= datetime.now(UTC)
+    ):
+        return False
+    meta = repo.get("graph_meta", tenant_key(p.tenant_id, "current"))
+    return bool(
+        meta
+        and meta.get("tenant_id") == p.tenant_id
+        and meta.get("version")
+        and route.get("graph_version") == meta["version"]
+    )
+
+
 def scope_key(project, department):
     return sha256(f"{len(project)}:{project}{department}".encode()).hexdigest()
 
@@ -231,21 +260,9 @@ class PolicyEngine:
             ):
                 return deny("SANDBOX_EXECUTION_DENIED")
             task = self.repo.get("tasks", ctx["task_id"])
-            route = (task or {}).get("route") or {}
-            meta = self.repo.get("graph_meta", tenant_key(p.tenant_id, "current"))
-            if (
-                not task
-                or not matches_work(p, task)
-                or task["created_by"] != p.principal_id
-                or task.get("credential_version") != p.credential_version
-                or task.get("status") not in {"RETRIEVING", "DELEGATING", "VERIFYING"}
-                or task["purpose"] != purpose
-                or route.get("status") != "RESOLVED"
-                or resource_id not in route.get("permitted_tools", [])
-                or not meta
-                or route.get("graph_version") != meta["version"]
-                or datetime.fromisoformat(task["deadline"]) <= datetime.now(UTC)
-            ):
+            if not active_tool_grant(self.repo, p, task, purpose) or resource_id not in task[
+                "route"
+            ].get("permitted_tools", []):
                 return deny("SANDBOX_GRANT_REQUIRED")
             node = self.repo.get("graph_nodes", tenant_key(p.tenant_id, resource_id))
             if graph_gate(p, node, purpose):

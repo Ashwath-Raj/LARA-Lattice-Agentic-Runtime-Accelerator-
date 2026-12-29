@@ -5,7 +5,13 @@ from unittest.mock import AsyncMock
 import pytest
 
 from backend.app.core.config import settings
-from backend.app.core.errors import NotFoundError, PolicyDeniedError, SandboxError, ValidationError
+from backend.app.core.errors import (
+    ConflictError,
+    NotFoundError,
+    PolicyDeniedError,
+    SandboxError,
+    ValidationError,
+)
 from backend.app.tools.gateway import ToolGateway
 
 SOURCE = "print(1)"
@@ -35,13 +41,40 @@ def registered(repo, actor, monkeypatch):
             "route": {
                 "graph_version": 1,
                 "status": "RESOLVED",
-                "permitted_tools": ["tool:goboxd-sandbox"],
+                "task_id": "active",
+                "principal_id": p.principal_id,
+                "purpose": "incident_investigation",
+                "permitted_tools": ["tool:goboxd-sandbox", "tool:calculator-safe"],
             },
         },
     )
     service = AsyncMock()
     service.execute_run.return_value = {"status": "accepted", "tests": []}
     return ToolGateway(repo, goboxd_client=service)
+
+
+@pytest.mark.parametrize("change", ["graph", "credentials", "purpose", "route"])
+async def test_direct_tools_require_current_task_grant(registered, actor, repo, change):
+    async def calculate():
+        return await registered.execute_tool(
+            "calculator.safe", {"expression": "1+2"}, actor(), "active"
+        )
+
+    assert (await calculate())["result"] == 3
+    if change == "graph":
+        repo.update("graph_meta", "current", {"version": 2})
+    elif change == "credentials":
+        repo.update("tasks", "active", {"credential_version": 100})
+    elif change == "purpose":
+        repo.update("tasks", "active", {"purpose": "inspection_maintenance"})
+    else:
+        route = repo.get("tasks", "active")["route"]
+        repo.update("tasks", "active", {"route": {**route, "task_id": "other"}})
+    with pytest.raises(ConflictError):
+        await calculate()
+    with pytest.raises(ConflictError):
+        await registered.execute_tool("source.read_authorized", {}, actor(), "active")
+    assert repo.list("audit_events", {"reason_code": "INACTIVE_TASK_GRANT"})
 
 
 async def test_sandbox_execution_success(registered, actor):
