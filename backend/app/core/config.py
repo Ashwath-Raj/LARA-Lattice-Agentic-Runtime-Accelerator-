@@ -101,9 +101,11 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_profile(self):
-        if self.LARA_USE_LIVE_FIRESTORE:
+        # Old deployments can still use the legacy switches. An explicit driver
+        # always wins, including the launcher's --rules and the local AI overlay.
+        if self.LARA_USE_LIVE_FIRESTORE and "LARA_REPOSITORY" not in self.model_fields_set:
             self.LARA_REPOSITORY = "firestore"
-        if self.LARA_USE_LIVE_VERTEX_AI:
+        if self.LARA_USE_LIVE_VERTEX_AI and "LARA_MODEL_PROVIDER" not in self.model_fields_set:
             self.LARA_MODEL_PROVIDER = "vertex"
         if self.LARA_DEMO is None:
             self.LARA_DEMO = not self.production and self.LARA_REPOSITORY in {"sqlite", "memory"}
@@ -168,8 +170,12 @@ class Settings(BaseSettings):
             self.LARA_MODEL_BASE_URL = self.LARA_MODEL_BASE_URL or "http://127.0.0.1:11434"
         elif self.LARA_MODEL_PROVIDER == "rules":
             self.LARA_MODEL = "evidence-rules-v1"
+            self.LARA_MODEL_BASE_URL = None
+            self.LARA_MODEL_API_KEY = None
         elif self.LARA_MODEL_PROVIDER == "vertex":
             self.LARA_MODEL = self.LARA_MODEL or self.VERTEX_AI_MODEL
+            self.LARA_MODEL_BASE_URL = None
+            self.LARA_MODEL_API_KEY = None
         else:
             self.LARA_MODEL_BASE_URL = (
                 self.LARA_MODEL_BASE_URL

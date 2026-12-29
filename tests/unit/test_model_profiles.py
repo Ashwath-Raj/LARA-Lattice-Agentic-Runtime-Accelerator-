@@ -45,6 +45,8 @@ async def test_adapter_contracts_with_local_transport(provider, suffix, reply, m
     profile = Settings(
         _env_file=None,
         LARA_MODEL_PROVIDER=provider,
+        LARA_MODEL_BASE_URL=None,
+        LARA_MODEL_FORMAT="json_schema",
         LARA_MODEL="example",
         LARA_MODEL_API_KEY=None if provider == "ollama" else "synthetic-example",
     )
@@ -80,12 +82,30 @@ async def test_rules_are_not_a_silent_llm_fallback():
     assert error.value.code == "INFERENCE_DISABLED"
 
 
+def test_explicit_portable_drivers_override_legacy_cloud_flags():
+    profile = Settings(
+        _env_file=None,
+        LARA_USE_LIVE_VERTEX_AI=True,
+        LARA_USE_LIVE_FIRESTORE=True,
+        LARA_MODEL_PROVIDER="rules",
+        LARA_MODEL_BASE_URL="http://previous.example",
+        LARA_MODEL_API_KEY="unused-key",
+        LARA_REPOSITORY="sqlite",
+        GOOGLE_CLOUD_PROJECT=None,
+    )
+    assert profile.LARA_REPOSITORY == "sqlite"
+    assert profile.LARA_MODEL_PROVIDER == "rules"
+    assert profile.LARA_MODEL_API_KEY is None
+    assert profile.LARA_MODEL_BASE_URL is None
+
+
 def test_compatible_server_accepts_custom_prefix_without_a_key():
     profile = Settings(
         _env_file=None,
         LARA_MODEL_PROVIDER="openai",
         LARA_MODEL_BASE_URL="http://localhost:1234/v1/",
         LARA_MODEL="local",
+        LARA_MODEL_API_KEY=None,
         LARA_MODEL_FORMAT="json_object",
     )
     path, headers, body = ChatAdapter(profile).request("system", "message", {"type": "object"})

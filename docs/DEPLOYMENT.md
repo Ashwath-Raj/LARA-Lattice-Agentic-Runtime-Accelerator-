@@ -29,6 +29,8 @@ Use the [configuration template](../.env.example) for local development. Copy it
 | `vertex` | Install the Google drivers, configure workload credentials, `GOOGLE_CLOUD_PROJECT`, `VERTEX_AI_LOCATION` and `LARA_MODEL`. | Google Gen AI adapter |
 | `rules` | No model, network call or key. | Deterministic evidence checks and drafts |
 
+If you are migrating a cloud profile, remove `LARA_USE_LIVE_VERTEX_AI` and `LARA_USE_LIVE_FIRESTORE`. They select the legacy drivers only if `LARA_MODEL_PROVIDER` or `LARA_REPOSITORY` respectively is unset. `--rules` explicitly disables model inference. It leaves your chosen records and attachment stores unchanged.
+
 **Local inference.** With a running Ollama service, use `ollama list` to find the exact model tag. Use `ollama pull gemma4:e2b-it-q4_K_M` if you want the default model and have space. For the Compose overlay, `LARA_OLLAMA_MODEL` selects the download and service model. The overlay uses `http://ollama:11434` internally and clears the API key. Inside a container, `127.0.0.1` refers to that container. Point custom adapters at a reachable service address.
 
 **OpenAI-compatible server.** For example, a local server without authentication can use this profile. Replace the model ID with the one your server exposes.
