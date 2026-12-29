@@ -27,3 +27,6 @@ frontend/dist/
 *.key
 *.tsbuildinfo
 .ruff_cache/
+
+# Built by Vite from frontend/ at launch or in the image builder
+/backend/app/static/

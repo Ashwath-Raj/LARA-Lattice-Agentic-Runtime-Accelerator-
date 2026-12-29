@@ -1,0 +1,34 @@
+# Opt in to a local model download. The inference port stays on the Compose network.
+services:
+  lara:
+    environment:
+      LARA_MODEL_PROVIDER: ollama
+      LARA_MODEL: ${LARA_OLLAMA_MODEL:-gemma4:e2b-it-q4_K_M}
+      LARA_MODEL_BASE_URL: http://ollama:11434
+      LARA_MODEL_API_KEY: ""
+    depends_on:
+      model-setup:
+        condition: service_completed_successfully
+  ollama:
+    image: ${LARA_OLLAMA_IMAGE:-ollama/ollama:0.40.2}
+    volumes:
+      - ollama-data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+  model-setup:
+    image: ${LARA_OLLAMA_IMAGE:-ollama/ollama:0.40.2}
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      MODEL: ${LARA_OLLAMA_MODEL:-gemma4:e2b-it-q4_K_M}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - 'ollama show "$$MODEL" >/dev/null 2>&1 || ollama pull "$$MODEL"'
+    restart: "no"
+volumes:
+  ollama-data:

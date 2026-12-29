@@ -1,0 +1,28 @@
+services:
+  lara:
+    build:
+      context: .
+      args:
+        LARA_ADAPTERS: ${LARA_ADAPTERS:-base}
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: "8080"
+      LARA_DATA_DIR: /var/lib/lara
+      # Use the local-ai overlay for a managed inference service.
+      LARA_MODEL_PROVIDER: ${LARA_MODEL_PROVIDER:-rules}
+    ports:
+      - "127.0.0.1:${LARA_PORT:-8080}:8080"
+    volumes:
+      - lara-data:/var/lib/lara
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    init: true
+    stop_grace_period: 45s
+volumes:
+  lara-data:
