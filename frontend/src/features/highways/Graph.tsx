@@ -43,6 +43,8 @@ function pathFor(edge:HighwayEdge,positions:Point[],edges:HighwayEdge[]) {
   }
   function port(id:string,side:'source'|'target',row:number) {
     const connected=edges.filter(e=>e[side]===id && positions.some(p=>p.node.node_id===e[side==='target'?'source':'target'] && p.y===row))
+    const peerX=(edge:HighwayEdge)=>positions.find(p=>p.node.node_id===edge[side==='target'?'source':'target'])?.x||0
+    connected.sort((a,b)=>peerX(a)-peerX(b))
     const index=connected.findIndex(e=>e.edge_id===edge.edge_id)
     return (index-(connected.length-1)/2)*Math.min(24,110/connected.length)
   }

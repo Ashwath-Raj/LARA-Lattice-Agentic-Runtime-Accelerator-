@@ -6,6 +6,7 @@ import { Button, Empty, Jump, Loading, Panel } from './components/ui'
 import { canInvestigate, has, useLocation } from './components/navigation'
 import Overview, { Investigations } from './features/Overview'
 
+const Agents=lazy(()=>import('./features/Agents'))
 const Highways=lazy(()=>import('./features/highways/Highways'))
 const Investigation=lazy(()=>import('./features/Investigation'))
 const Intake=lazy(()=>import('./features/Intake'))
@@ -25,6 +26,7 @@ function Workbench(){
   function page() {
     switch(section) {
       case 'workbench': return <Overview/>
+      case 'agents': return <Agents/>
       case 'highways': return <Highways params={params}/>
       case 'tasks':
         if(!id) return <Investigations/>
