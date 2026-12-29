@@ -1,3 +1,5 @@
+> **Buildathon archive** · This is an earlier planning or handoff document. See the [portable workbench guide](README.md) for current behavior and deployment.
+
 # 08 — UX Flow and Screen Specification
 
 ## 1. Product design direction: Bright Lattice

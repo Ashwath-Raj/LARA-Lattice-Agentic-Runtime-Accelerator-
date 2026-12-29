@@ -1,3 +1,5 @@
+> **Buildathon archive** · This is an earlier planning or handoff document. See the [portable workbench guide](README.md) for current behavior and deployment.
+
 # LARA — Implementation Status Report (Prompt 1 of 2)
 ## Backend Foundation, Architecture Stabilisation, and API Contract Verification
 

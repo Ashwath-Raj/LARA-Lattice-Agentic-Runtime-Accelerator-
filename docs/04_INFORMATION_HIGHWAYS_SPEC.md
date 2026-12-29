@@ -1,3 +1,5 @@
+> **Buildathon archive** · This is an earlier planning or handoff document. See the [portable workbench guide](README.md) for current behavior and deployment.
+
 # 04 — Dynamic Information Highways Specification
 
 ## 1. Definition

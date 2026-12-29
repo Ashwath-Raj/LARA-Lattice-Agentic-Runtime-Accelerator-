@@ -1,3 +1,5 @@
+> **Buildathon archive** · This is an earlier planning or handoff document. See the [portable workbench guide](README.md) for current behavior and deployment.
+
 # LARA × goboxd: End-to-End Technical Integration Reference
 
 **Document Version:** 1.0.0

@@ -1,3 +1,5 @@
+> **Buildathon archive** · This is an earlier planning or handoff document. See the [portable workbench guide](README.md) for current behavior and deployment.
+
 # LARA — Google Cloud Staging Deployment Runbook
 
 **Environment Target:** Google Cloud Platform (User-Owned Staging Project)<br>

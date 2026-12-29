@@ -1,3 +1,5 @@
+> **Buildathon archive** · This is an earlier planning or handoff document. See the [portable workbench guide](README.md) for current behavior and deployment.
+
 # LARA workflows
 
 This file translates the supplied SIH26117 proposal workflow concepts into the current LARA prototype direction. The SIH proposal contributes multi-model/multi-agent intelligence, an institutional knowledge fabric, an agentic tool highway, policy-aware execution, verified outputs, traceable institutional memory and the human-governed `Observe → Propose → Evaluate → Approve` evolution cycle. The current buildathon prototype is cloud-hosted and Gemini-backed behind a provider adapter; local inference is not a buildathon dependency.

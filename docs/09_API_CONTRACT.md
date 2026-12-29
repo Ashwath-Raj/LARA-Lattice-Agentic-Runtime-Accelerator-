@@ -1,3 +1,5 @@
+> **Buildathon archive** · This is an earlier planning or handoff document. See the [portable workbench guide](README.md) for current behavior and deployment.
+
 # 09 — API Contract
 
 Base path: `/api/v1`. All JSON is UTF-8. All protected endpoints require a valid server-side session cookie. The backend derives principal/roles from the session; clients must not send authoritative roles.

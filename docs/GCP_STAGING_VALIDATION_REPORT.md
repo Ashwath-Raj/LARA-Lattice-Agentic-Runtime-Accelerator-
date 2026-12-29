@@ -1,3 +1,5 @@
+> **Buildathon archive** · This is an earlier planning or handoff document. See the [portable workbench guide](README.md) for current behavior and deployment.
+
 # LARA — GCP Staging Validation & Acceptance Report
 
 **Integration Branch:** `integrate/lara-gcp-staging`<br>

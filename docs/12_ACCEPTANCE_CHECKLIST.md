@@ -1,3 +1,5 @@
+> **Buildathon archive** · This is an earlier planning or handoff document. See the [portable workbench guide](README.md) for current behavior and deployment.
+
 # 12 — Acceptance Checklist
 
 A feature is complete only when its backend behaviour, UI state and test evidence agree.

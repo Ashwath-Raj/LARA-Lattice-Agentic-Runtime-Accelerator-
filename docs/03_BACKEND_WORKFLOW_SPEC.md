@@ -1,3 +1,5 @@
+> **Buildathon archive** · This is an earlier planning or handoff document. See the [portable workbench guide](README.md) for current behavior and deployment.
+
 # 03 — Backend Workflow and Runtime Specification
 
 ## 1. Backend shape
