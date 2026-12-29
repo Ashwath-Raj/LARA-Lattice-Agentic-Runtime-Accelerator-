@@ -4,7 +4,7 @@
 
 | I want to… | Read |
 | --- | --- |
-| Open the workbench or demonstrate a case | [Quickstart](../README.md) and [offline tour](../PREVIEW.html) |
+| Open the workbench or demonstrate a case | [Quickstart](../README.md), [screen tour](screens/README.md) and [offline tour](../PREVIEW.html) |
 | Understand the Information Highways, specialists and human review | [Runtime and governance](RUNTIME.md) |
 | Set up local or hosted AI, choose a store or deploy a container | [Deployment](DEPLOYMENT.md) |
 | Import operational records and create separate accounts | [Workspace setup](WORKSPACES.md) and [input contract](../contracts/workspace.schema.json) |
@@ -12,6 +12,8 @@
 | Work on the interface | [Bright Lattice](../DESIGN.md), [workbench design](WORKBENCH_DESIGN.md), [running workbench](screens/workbench.png) and [route map](screens/highways.png) |
 
 ## Development from a checkout
+
+See the [contribution guide](../CONTRIBUTING.md) for a code map, review workflow and build checks. Use [private reporting](../SECURITY.md) for security concerns.
 
 Run commands from the project root. `python3 run.py --build-only` builds the React application and prepares Python packages. To work on the frontend with live reloading, start `python3 run.py --port 8000` in one terminal, then `cd frontend` and `npm run dev` in another. Open [the Vite origin](http://localhost:3000/). The development proxy forwards `/api/v1` to loopback port 8000. Set `LARA_DEV_SERVER` in the Vite shell to change that target.
 

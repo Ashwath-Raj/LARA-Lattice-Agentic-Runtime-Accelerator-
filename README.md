@@ -1,52 +1,90 @@
-# LARA · Lattice Agentic Runtime Accelerator
+<p align="center">
+  <img src="frontend/public/lara.svg" width="72" height="72" alt="">
+</p>
 
-LARA helps an operations team investigate an incident or review an inspection. It finds records the requester can use, checks readings against the current procedure and prepares a traceable recommendation. A separate supervisor decides whether to approve a **simulated** maintenance request. LARA cannot dispatch work or control equipment.
+<h1 align="center">LARA</h1>
+<p align="center"><strong>Lattice Agentic Runtime Accelerator</strong></p>
 
-[Start locally](#start-locally) · [Deploy and configure models](docs/DEPLOYMENT.md) · [Load a workspace](docs/WORKSPACES.md) · [How it works](docs/RUNTIME.md) · [OpenAPI](contracts/openapi.yaml)
+<p align="center">
+  <a href="#start-locally">Quickstart</a> ·
+  <a href="docs/screens/README.md">Workbench tour</a> ·
+  <a href="docs/RUNTIME.md">Architecture</a> ·
+  <a href="docs/DEPLOYMENT.md">Deployment</a> ·
+  <a href="contracts/openapi.yaml">API</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
-![LARA overview showing a completed local Gemma inspection and a separate pending review](docs/screens/workbench.png)
+LARA helps operations teams investigate incidents and review inspections. It traces each finding to records the requester can access, compares readings with the current procedure and sends eligible maintenance drafts to a separate supervisor.
 
-Open [PREVIEW.html](PREVIEW.html) from a checkout or extracted release for an offline tour. It includes desktop and mobile screens, both investigation outcomes and the original design assets.
+Run the whole workbench locally with **Ollama, SQLite and private files**. No cloud account or API key is required. Maintenance requests are simulated. LARA cannot dispatch work or control equipment.
+
+[![The LARA workbench showing a completed inspection, a pending incident review and the local Gemma runtime](docs/screens/workbench.png)](docs/screens/README.md)
 
 ## Start locally
 
-Use Python 3.12 or newer, or an existing Python 3 installation with `uv` available to provision 3.12. A **source checkout** also needs Node.js 24 and npm. The packaged ZIP includes the compiled workbench. Run commands from the project root. On Windows use `py` in place of `python3`.
+**With Docker Compose 2.24+**, run this command from the project root to explore the seeded cases using deterministic rules and zero model calls.
 
-1. Start Ollama and check `ollama list`. The default model is `gemma4:e2b-it-q4_K_M`. If needed, download it with `ollama pull gemma4:e2b-it-q4_K_M` or set `LARA_MODEL` in a root `.env` to a compatible installed model.
-2. Run `python3 run.py`. The launcher prepares `.venv`, installs pinned packages, builds changed UI sources and starts the app on loopback. The first install requires access to the package registries.
-3. Open [127.0.0.1:8080](http://127.0.0.1:8080/) and choose **Operator**. Use `--port 8714` to change the port. Stop with Ctrl+C. Your records and files persist in `.lara/`.
+```sh
+docker compose up --build
+```
 
-**No model installed?** Run `python3 run.py --rules` to explore both workflows with explicit deterministic evidence rules. This mode makes zero inference calls. LARA never silently switches providers. Native local AI requires no cloud account, API key or external database.
+**With local AI**, use the following command instead. It starts a private Ollama service and downloads the selected model on first use.
+
+```sh
+docker compose -f compose.yaml -f compose.local-ai.yaml up --build
+```
+
+Open [127.0.0.1:8080](http://127.0.0.1:8080/) and select **Operator**. Demo sign-in is for synthetic data on loopback. A fresh workspace includes source records and identities. Your investigation history starts empty.
+
+### Run directly with Python
+
+Use Python 3.12+ or Python 3 with `uv` to provision 3.12. A source checkout also needs Node.js 24 and npm. The [packaged ZIP](docs/README.md#package-a-clean-release) includes the compiled browser app.
+
+```sh
+# With Ollama running, pull the default model if needed.
+ollama pull gemma4:e2b-it-q4_K_M
+python3 run.py
+```
+
+To use an installed model, check `ollama list` and set `LARA_MODEL` in a root `.env`. For a model-free run, use `python3 run.py --rules`. On Windows, substitute `py` for `python3`.
+
+The launcher prepares `.venv`, installs pinned dependencies and builds changed browser sources. First use needs access to package registries. Use `--port 8714` to change the port. Stop with Ctrl+C. Native records persist under `.lara/` and Compose uses a named volume.
 
 ## Follow a case
 
-1. Choose **Start investigation → Inspection review**. Select `INS-204` on `P-204`. You can attach the [sample field note](data/examples/inspection-note.md). Clear **Prepare a maintenance request** for a findings-only review.
-2. Open **Findings**, **Evidence**, **Specialists** and **Timeline**. Check the readings, their units, the effective procedure revision, uncertainty and original record references. **Needs review** preserves unresolved questions. A revised attempt gets a linked trace. Choose **Export case** for a printable report, a PDF via the print dialog or the full JSON evidence bundle.
-3. Open **Information Highways**. Inspect the recorded route, select a node or use the list. Compare it with a fresh resolution under your current identity. The original route stays intact.
-4. Start an **Incident investigation** for `INC-204` with maintenance preparation enabled. Once verification passes, switch to **Supervisor** to inspect the draft in **Approvals**. Rejection and simulated acceptance both record the decision.
-5. Use **Audit Trail** to follow a trace or see pilot measures. A **Runtime admin** can inspect policy and resource availability, evaluate a proposed strategy in **Evolution Lab**, and explicitly promote or roll back eligible changes.
+1. **Collect evidence.** Choose **Start investigation → Inspection review**. Select `INS-204` on pump `P-204`, attach the [sample field note](data/examples/inspection-note.md) and clear **Prepare a maintenance request**.
+2. **Inspect the findings.** Follow Research, Analysis and Verification through the [case](docs/screens/case.png). Check the procedure revision, units, citations and unresolved questions. A revision creates a linked attempt. **Export case** offers a printable report, PDF through the print dialog and a JSON evidence bundle.
+3. **Compare access.** Start incident `INC-204` with maintenance preparation enabled. Open **Information Highways**. Inspect the recorded route, then switch to **Supervisor** and resolve the same plan again.
+4. **Review the draft.** When verification passes, a different supervisor can accept or reject the request with a reason in **Approvals**. Inspect the decision in **Audit Trail**. An accepted request produces a simulated receipt.
 
-![Recorded Information Highway showing scoped sources, three specialists and permitted capabilities](docs/screens/highways.png)
+## Information Highways
 
-The screenshots show local runs on synthetic data. A fresh install seeds the source records and identities. The investigation history starts empty. Model output and verification outcomes can vary.
+LARA checks the nodes and edges a request can use before retrieving evidence. It ranks permitted paths by relevance, trust, freshness, availability and cost. The graph and list show selected routes, alternatives and missing capabilities.
 
-## Run in containers
-
-From the repository root with Docker Compose 2.24 or later, choose one of these profiles.
-
-| Command | Profile |
+| Operator · recorded route | Supervisor · current route |
 | --- | --- |
-| `docker compose up --build` | Workbench, SQLite, private volume and deterministic rules by default |
-| `docker compose -f compose.yaml -f compose.local-ai.yaml up --build` | Adds a private Ollama service and downloads the selected model once |
+| [![Operator route with 11 selected nodes](docs/screens/recorded.png)](docs/screens/recorded.png) | [![Supervisor comparison showing two additional permitted nodes](docs/screens/compare.png)](docs/screens/compare.png) |
+| Maya used 11 nodes for the incident draft. | Ravi can see 13, including the vendor contract and simulated request tool. |
 
-Both bind to [127.0.0.1:8080](http://127.0.0.1:8080/). Demo identity selection is for local synthetic work only. Use the [deployment guide](docs/DEPLOYMENT.md) before sharing a service or processing private data.
+These captures use the same synthetic incident. Resolving the route again leaves the original evidence and approval requirements intact. [Inspect the routing rules](docs/RUNTIME.md#information-highways) or [walk through all 16 screens](docs/screens/README.md). For an offline tour, open [PREVIEW.html](PREVIEW.html) from a checkout or extracted ZIP.
 
-## Work on LARA
+## Configure your installation
 
-- [Architecture and workflow](docs/RUNTIME.md) covers the policy checks, retrieval, agent handoffs, human review, memory and strategy limits.
-- [Workspace guide](docs/WORKSPACES.md) covers the JSON import format, account provisioning and updates.
-- [Deployment guide](docs/DEPLOYMENT.md) covers OpenAI-compatible completions, Gemini, Anthropic, optional Google adapters, PostgreSQL and S3-compatible storage.
-- [Bright Lattice](DESIGN.md) and the [workbench design notes](docs/WORKBENCH_DESIGN.md) describe the visual system.
-- [Documentation index](docs/README.md) separates the current app from the historical buildathon plans and cloud deployment records.
+| Component | Local default | Options |
+| --- | --- | --- |
+| Inference | Native Ollama or explicit rules mode | OpenAI-compatible chat completions, Gemini, Anthropic or Vertex AI |
+| Records | SQLite | PostgreSQL or Firestore |
+| Attachments | Private local directory | S3-compatible storage or Google Cloud Storage |
+| Application | React and TypeScript served by FastAPI | Run directly, in Compose or as a non-root container on a host of your choice |
 
-The browser and the versioned API share one FastAPI origin. `frontend/` holds the React and TypeScript app. `backend/app/` holds the Python runtime. See the [JSON contract](contracts/openapi.json) or [YAML contract](contracts/openapi.yaml) for the API. Start with [the configuration template](.env.example) and keep secrets on the server.
+Choose one model profile on the server. LARA never switches providers automatically. Hosted models may receive request text and scoped evidence. Review the [configuration template](.env.example) and [deployment guide](docs/DEPLOYMENT.md) before introducing credentials or private records.
+
+## Explore the project
+
+- [Runtime and governance](docs/RUNTIME.md) explains delegation, verification, human review, approved memory and versioned strategies in Evolution Lab.
+- [Workspace setup](docs/WORKSPACES.md) covers importing records, provisioning roles and revoking accounts.
+- [API contracts](contracts/) include OpenAPI in JSON and YAML and the workspace import schema.
+- [Bright Lattice](DESIGN.md) and [workbench design](docs/WORKBENCH_DESIGN.md) document the visual language and accessibility choices.
+- [Documentation index](docs/README.md) links the development setup, release procedure and original buildathon archive.
+
+[Contribute](CONTRIBUTING.md) · [Report a security concern privately](SECURITY.md) · [Review the release checklist](checklists/RELEASE_AND_DEMO.md)
