@@ -1,77 +1,112 @@
-import uuid
-import os
-from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, UploadFile, File, Response, status
-from typing import Dict, Any
+from hashlib import sha256
+from urllib.parse import quote
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, UploadFile, File, Response
+
 from backend.app.adapters.storage import get_storage_adapter
 from backend.app.core.config import settings
 from backend.app.core.dependencies import get_current_principal
 from backend.app.domain.models import Principal
 from backend.app.repositories.base import get_repository
-from backend.app.core.errors import ValidationError, NotFoundError
+from backend.app.core.errors import ValidationError, PolicyDeniedError, NotFoundError
+from backend.app.services.audit import AuditService, now_iso
+from backend.app.services.attachments import (
+    filename,
+    inspect,
+    owned_attachment,
+    public_file,
+    read_attachment,
+)
+from backend.app.services.access import can_read_work, require_task
+from backend.app.services.policy import PolicyEngine
 
 router = APIRouter(prefix="/files", tags=["files"])
 repo = get_repository()
-storage = get_storage_adapter()
+audit = AuditService(repo)
 
-@router.post("/upload", status_code=status.HTTP_201_CREATED)
-async def upload_file(
-    file: UploadFile = File(...),
-    principal: Principal = Depends(get_current_principal)
-) -> Dict[str, Any]:
-    # Validate MIME type
-    content_type = file.content_type or "application/octet-stream"
-    if content_type not in settings.ALLOWED_UPLOAD_MIME_TYPES:
-        raise ValidationError(
-            f"Content-type '{content_type}' is not permitted. Allowed: {settings.ALLOWED_UPLOAD_MIME_TYPES}"
-        )
 
-    # Sanitize filename
-    clean_filename = os.path.basename(file.filename or "upload.bin").replace("..", "_")
-
-    # Read content and enforce size bound
-    content = await file.read()
+@router.post("/upload", status_code=201)
+def upload_file(
+    file: UploadFile = File(...), principal: Principal = Depends(get_current_principal)
+):
+    gate = PolicyEngine(repo).evaluate(
+        principal, "file.upload", "file:new", "inspection_maintenance"
+    )
+    if gate.decision != "ALLOW":
+        raise PolicyDeniedError("Upload requires an operational identity")
+    mime = (file.content_type or "").split(";")[0]
+    if mime not in settings.ALLOWED_UPLOAD_MIME_TYPES:
+        raise ValidationError("Use PDF, TXT, Markdown, JSON, JPEG or PNG")
+    content = file.file.read(settings.MAX_UPLOAD_SIZE_BYTES + 1)
     if len(content) > settings.MAX_UPLOAD_SIZE_BYTES:
-        raise ValidationError(
-            f"File size {len(content)} bytes exceeds maximum allowed of {settings.MAX_UPLOAD_SIZE_BYTES} bytes"
-        )
-
-    file_id = f"fil_{uuid.uuid4().hex[:12]}"
-    now = datetime.now(timezone.utc).isoformat()
-
-    storage_uri = storage.upload_file(file_id, content, content_type, clean_filename)
-
+        raise ValidationError("Attachment exceeds the upload limit")
+    name = filename(file.filename)
+    file_id = f"fil_{uuid4().hex}"
     meta = {
         "file_id": file_id,
-        "filename": clean_filename,
-        "content_type": content_type,
+        "filename": name,
+        "content_type": mime,
         "size_bytes": len(content),
-        "storage_uri": storage_uri,
+        "sha256": sha256(content).hexdigest(),
         "uploaded_by": principal.principal_id,
+        "project": principal.attributes["project"],
         "tenant_id": principal.tenant_id,
-        "created_at": now
+        "created_at": now_iso(),
+        **inspect(content, mime),
     }
-    repo.set("files", file_id, meta)
-    return meta
+    meta["storage_uri"] = get_storage_adapter().upload_file(file_id, content, mime, name)
+    key = ("files", file_id)
+    audit.commit(
+        {key: meta},
+        {key: None},
+        audit.event(
+            "ATTACHMENT_STORED",
+            principal.principal_id,
+            tenant_id=principal.tenant_id,
+            action="file.upload",
+            resource_id=file_id,
+            policy_decision=gate.decision,
+            details={"size_bytes": len(content), "sha256": meta["sha256"]},
+        ),
+    )
+    return public_file(meta)
+
 
 @router.get("/{file_id}/download")
 def download_file(
-    file_id: str,
-    principal: Principal = Depends(get_current_principal)
+    file_id: str, task_id: str | None = None, principal: Principal = Depends(get_current_principal)
 ):
-    meta = repo.get("files", file_id)
-    if not meta:
-        raise NotFoundError(f"File '{file_id}' not found")
-
-    # Tenant scoping
-    if meta.get("tenant_id") != principal.tenant_id:
-        raise NotFoundError(f"File '{file_id}' not found")
-
-    content, content_type = storage.download_file(file_id)
-    filename = meta.get("filename", f"{file_id}.bin")
-
+    if task_id:
+        task = require_task(repo, principal, task_id)
+        if not can_read_work(principal, task) or file_id not in task.get("attachment_ids", []):
+            raise NotFoundError("Attachment unavailable")
+        meta = repo.get("files", file_id)
+        if (
+            not meta
+            or meta.get("tenant_id") != principal.tenant_id
+            or meta.get("uploaded_by") != task["created_by"]
+        ):
+            raise NotFoundError("Attachment unavailable")
+    else:
+        meta = owned_attachment(repo, principal, file_id)
+    data = read_attachment(meta)
+    audit.record_event(
+        "ATTACHMENT_DOWNLOADED",
+        principal.principal_id,
+        tenant_id=principal.tenant_id,
+        task_id=task_id,
+        trace_id=task["trace_id"] if task_id else None,
+        resource_id=file_id,
+        action="file.read",
+        policy_decision="ALLOW",
+    )
     return Response(
-        content=content,
-        media_type=content_type,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+        data,
+        media_type=meta["content_type"],
+        headers={
+            "Content-Disposition": "attachment; filename*=UTF-8''"
+            + quote(meta["filename"], safe=""),
+            "X-Content-Type-Options": "nosniff",
+        },
     )
