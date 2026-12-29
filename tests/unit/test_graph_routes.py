@@ -16,6 +16,35 @@ def test_graph_summary_nodes_and_edges(client, login):
     assert client.get(BASE + "version").json()["graph_version"] == overview["version"]
 
 
+def test_graph_discovery_respects_workflow_purpose(client, login):
+    login()
+    suffix = "?purpose=inspection_maintenance"
+    overview = client.get(BASE + "summary" + suffix).json()
+    nodes = client.get(BASE + "nodes" + suffix).json()
+    edges = client.get(BASE + "edges" + suffix).json()
+    ids = {node["node_id"] for node in nodes}
+    assert len(ids) == overview["node_count"]
+    assert len(edges) == overview["edge_count"]
+    assert "source:inspection-register" in ids
+    assert "source:incident-log" not in ids
+    assert all(edge["source"] in ids and edge["target"] in ids for edge in edges)
+
+
+def test_recheck_logs_the_actor_without_leaking_expanded_access(client, login, pending):
+    path = "/api/v1/tasks/" + pending["task_id"]
+    original = client.get(path).json()["route"]
+    supervisor = login("supervisor")
+    fresh = client.get(BASE + "routes/resolve?task_id=" + pending["task_id"]).json()
+    assert "source:vendor-contract" in fresh["permitted_sources"]
+    login("operator")
+    assert client.get(path).json()["route"] == original
+    events = client.get(path + "/events").json()
+    entry = next(row for row in events if row["event_type"] == "HIGHWAY_ROUTE_RECHECKED")
+    assert entry["principal_id"] == supervisor["principal_id"]
+    assert entry["details"]["route_id"] == fresh["route_id"]
+    assert "source:vendor-contract" not in str(events)
+
+
 def test_graph_routes_preview_has_no_task_side_effect(client, login):
     login()
     preview = client.post(

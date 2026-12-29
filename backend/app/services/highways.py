@@ -324,8 +324,8 @@ class HighwayResolver:
         plan = make_plan(intent, capabilities=required_capabilities, **options)
         return self.resolve_routes(principal, "preview", plan=plan)
 
-    def get_summary(self, principal):
-        meta, nodes, edges, _, _ = self._permitted(principal, "incident_investigation")
+    def get_summary(self, principal, purpose="incident_investigation"):
+        meta, nodes, edges, _, _ = self._permitted(principal, purpose)
         return {
             "node_count": len(nodes),
             "edge_count": len(edges),
@@ -334,12 +334,12 @@ class HighwayResolver:
             "tenant_id": principal.tenant_id,
         }
 
-    def get_nodes(self, principal, node_type=None):
-        nodes = self._permitted(principal, "incident_investigation")[1]
+    def get_nodes(self, principal, node_type=None, purpose="incident_investigation"):
+        nodes = self._permitted(principal, purpose)[1]
         return [_node_view(n) for n in nodes.values() if not node_type or node_type == n["type"]]
 
-    def get_edges(self, principal):
-        return [_edge_view(e) for e in self._permitted(principal, "incident_investigation")[2]]
+    def get_edges(self, principal, purpose="incident_investigation"):
+        return [_edge_view(e) for e in self._permitted(principal, purpose)[2]]
 
     def retrieve_evidence(
         self, query, principal, task_id=None, purpose="incident_investigation", **kwargs

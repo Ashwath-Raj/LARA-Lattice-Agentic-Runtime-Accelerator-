@@ -36,18 +36,28 @@ class Availability(BaseModel):
 
 
 @router.get("/summary", response_model=GraphSummaryResponse)
-def summary(principal: Principal = Depends(get_current_principal)):
-    return highways.get_summary(principal)
+def summary(
+    principal: Principal = Depends(get_current_principal),
+    purpose: Purpose = "incident_investigation",
+):
+    return highways.get_summary(principal, purpose)
 
 
 @router.get("/nodes", response_model=list[Node])
-def nodes(type: str | None = None, principal: Principal = Depends(get_current_principal)):
-    return highways.get_nodes(principal, type)
+def nodes(
+    type: str | None = None,
+    principal: Principal = Depends(get_current_principal),
+    purpose: Purpose = "incident_investigation",
+):
+    return highways.get_nodes(principal, type, purpose)
 
 
 @router.get("/edges", response_model=list[Edge])
-def edges(principal: Principal = Depends(get_current_principal)):
-    return highways.get_edges(principal)
+def edges(
+    principal: Principal = Depends(get_current_principal),
+    purpose: Purpose = "incident_investigation",
+):
+    return highways.get_edges(principal, purpose)
 
 
 @router.get("/routes/resolve", response_model=RouteResolveResponse)
@@ -64,7 +74,23 @@ def resolve(task_id: str, principal: Principal = Depends(get_current_principal))
         attachments=bool(task.get("attachment_ids")),
         request_maintenance=task.get("request_maintenance"),
     )
-    return highways.resolve_routes(principal, task_id, plan=plan)
+    result = highways.resolve_routes(principal, task_id, plan=plan)
+    # The task owner can read this trace, even if the viewer has wider authority.
+    # Record the lookup without disclosing resource IDs, names or extra capabilities.
+    AuditService(highways.repo).record_event(
+        "HIGHWAY_ROUTE_RECHECKED",
+        principal.principal_id,
+        tenant_id=principal.tenant_id,
+        task_id=task_id,
+        trace_id=task["trace_id"],
+        action="graph.recheck",
+        details={
+            "route_id": result["route_id"],
+            "status": result["status"],
+            "graph_version": result["graph_version"],
+        },
+    )
+    return result
 
 
 @router.post("/routes/preview", response_model=RouteResolveResponse)

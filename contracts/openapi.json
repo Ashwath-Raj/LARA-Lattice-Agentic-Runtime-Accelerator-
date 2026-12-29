@@ -1675,6 +1675,20 @@
         ],
         "parameters": [
           {
+            "name": "purpose",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "incident_investigation",
+                "inspection_maintenance"
+              ],
+              "type": "string",
+              "default": "incident_investigation",
+              "title": "Purpose"
+            }
+          },
+          {
             "name": "X-Lara-Principal",
             "in": "header",
             "required": false,
@@ -1761,6 +1775,20 @@
             }
           },
           {
+            "name": "purpose",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "incident_investigation",
+                "inspection_maintenance"
+              ],
+              "type": "string",
+              "default": "incident_investigation",
+              "title": "Purpose"
+            }
+          },
+          {
             "name": "X-Lara-Principal",
             "in": "header",
             "required": false,
@@ -1834,6 +1862,20 @@
           }
         ],
         "parameters": [
+          {
+            "name": "purpose",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "incident_investigation",
+                "inspection_maintenance"
+              ],
+              "type": "string",
+              "default": "incident_investigation",
+              "title": "Purpose"
+            }
+          },
           {
             "name": "X-Lara-Principal",
             "in": "header",

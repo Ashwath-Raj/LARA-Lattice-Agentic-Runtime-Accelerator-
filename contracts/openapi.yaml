@@ -987,6 +987,16 @@ paths:
       - SessionCookie: []
       - SessionBearer: []
       parameters:
+      - name: purpose
+        in: query
+        required: false
+        schema:
+          enum:
+          - incident_investigation
+          - inspection_maintenance
+          type: string
+          default: incident_investigation
+          title: Purpose
       - name: X-Lara-Principal
         in: header
         required: false
@@ -1035,6 +1045,16 @@ paths:
           - type: string
           - type: 'null'
           title: Type
+      - name: purpose
+        in: query
+        required: false
+        schema:
+          enum:
+          - incident_investigation
+          - inspection_maintenance
+          type: string
+          default: incident_investigation
+          title: Purpose
       - name: X-Lara-Principal
         in: header
         required: false
@@ -1078,6 +1098,16 @@ paths:
       - SessionCookie: []
       - SessionBearer: []
       parameters:
+      - name: purpose
+        in: query
+        required: false
+        schema:
+          enum:
+          - incident_investigation
+          - inspection_maintenance
+          type: string
+          default: incident_investigation
+          title: Purpose
       - name: X-Lara-Principal
         in: header
         required: false
