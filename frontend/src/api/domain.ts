@@ -101,7 +101,13 @@ export interface Evidence {
   location: string
   relevance_score: number
   retrieved_at: string
-  provenance: { record_id: string; timestamp?: string; sha256: string; synthetic: boolean; route_id: string }
+  provenance: {
+    record_id: string
+    timestamp?: string
+    sha256: string
+    synthetic: boolean
+    route_id: string
+  }
   context_only: boolean
 }
 export interface Observation {
@@ -133,7 +139,11 @@ export interface Delegation {
   objective: string
   content_hash: string
 }
-interface Specialist { agent: string; mode: string; version: string }
+interface Specialist {
+  agent: string
+  mode: string
+  version: string
+}
 export interface Research extends Specialist {
   evidence_ids: string[]
   unresolved_questions: string[]
@@ -181,10 +191,20 @@ export interface Result {
   verification?: Verification
   work_package?: WorkPackage | null
   approval_id?: string
-  simulated_maintenance_execution?: { approved_by:string; approval_id:string; [key:string]:unknown }
+  simulated_maintenance_execution?: { approved_by: string; approval_id: string; [key: string]: unknown }
 }
-export interface Attachment { file_id: string; filename: string; size_bytes: number; content_type: string }
-export interface Accepted { task_id: string; status: string; trace_id: string; created_at: string }
+export interface Attachment {
+  file_id: string
+  filename: string
+  size_bytes: number
+  content_type: string
+}
+export interface Accepted {
+  task_id: string
+  status: string
+  trace_id: string
+  created_at: string
+}
 export interface Task extends Accepted {
   purpose: Purpose
   tenant_id: string

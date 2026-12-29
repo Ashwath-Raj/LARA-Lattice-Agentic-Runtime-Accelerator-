@@ -29,9 +29,20 @@
   background: var(--canvas);
   font-size: 15px;
   line-height: 1.5;
-  letter-spacing: -.012em;
+  letter-spacing: -0.012em;
   font-feature-settings: 'cv11';
   -webkit-font-smoothing: antialiased;
 }
-@media (max-width: 1180px) { :root { --rail: 216px; --gap: 16px } }
-@media (max-width: 680px) { :root { --radius: 16px; --pad: 17px; --gap: 14px } }
+@media (max-width: 1180px) {
+  :root {
+    --rail: 216px;
+    --gap: 16px;
+  }
+}
+@media (max-width: 680px) {
+  :root {
+    --radius: 16px;
+    --pad: 17px;
+    --gap: 14px;
+  }
+}

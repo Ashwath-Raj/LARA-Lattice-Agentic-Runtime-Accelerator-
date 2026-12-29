@@ -1,40 +1,164 @@
-.case-picker { max-width: min(100%,530px) }
-.preview { display: grid; align-items: end; grid-template-columns: minmax(215px,.46fr) 1fr auto; gap: 15px }
-.preview .preview-hint { grid-column: 1/-1; gap: 10px 24px }
-.preview-hint label { font-size: 13px }
-.preview-hint input { margin-top: 0; width: 16px; height: 16px }
-.preview-panel { padding-block: 18px }
-.route-head { font-size: 13px; color: var(--muted) }
-.route-head .row { gap: 10px 18px }
-.route-head strong { color: var(--ink); font-size: 14px }
-.highway-info { align-items: start }
-.highway-info .jump { margin-top: 16px }
-.highway-info .intent { padding: 14px 16px; background: var(--soft); border-radius: 14px; line-height: 1.6; font-size: 14px; margin-bottom: 20px; overflow-wrap: anywhere }
-.total-score { color: var(--blue-dark); font-size: 24px; letter-spacing: -.044em }
-.score-bars { display: grid; gap: 15px }
-.score-bars>div { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 6px; font-size: 13px; font-weight: 570 }
-.score-bars small { font-size: 12px; font-weight: 440; color: var(--muted) }
-.score-bars strong { font-variant-numeric: tabular-nums }
-.score-bars progress { appearance: none; grid-column: 1 / -1; width: 100%; height: 7px; border: 0; border-radius: 8px; overflow: hidden; background: #e6ece0; accent-color: var(--blue) }
-.score-bars progress::-webkit-progress-bar { background: #e6ece0 }
-.score-bars progress::-webkit-progress-value { background: var(--blue); border-radius: 8px }
-.path-scores details { border-bottom: 1px solid var(--line) }
-.path-scores summary { padding: 15px 0; font-size: 14px }
-.path-scores summary span:last-child { float: right; font-size: 13px; font-variant-numeric: tabular-nums }
-.path-scores summary::marker { color: var(--blue-dark) }
-.path-scores details[open] summary { margin-bottom: 0 }
-.path-scores details>div { background: var(--soft); border-radius: 13px; padding: 15px; margin-bottom: 15px }
-.path-steps { font-size: 13px; font-weight: 540; gap: 6px }
-.path-steps span { display: inline-flex; align-items: center; gap: 6px }
-.path-steps svg { color: #0081a3 }
-.path-scores .score-bars { gap: 8px }
-.path-scores progress { height: 4px }
-.path-scores code { color: var(--muted); font-size: 11px }
-.exclusion { display: flex; gap: 10px; align-items: flex-start; font-size: 14px }
-.exclusion svg { margin-top: 2px; color: #9e0f89 }
-@media(max-width:780px) {
-  .preview { grid-template-columns: 1fr }
-  .preview .preview-hint { grid-row: 3 }
-  .preview .btn { width: 100% }
-  .highway-info { grid-template-columns: 1fr }
+.case-picker {
+  max-width: min(100%, 530px);
+}
+.preview {
+  display: grid;
+  align-items: end;
+  grid-template-columns: minmax(215px, 0.46fr) 1fr auto;
+  gap: 15px;
+}
+.preview .preview-hint {
+  grid-column: 1/-1;
+  gap: 10px 24px;
+}
+.preview-hint label {
+  font-size: 13px;
+}
+.preview-hint input {
+  margin-top: 0;
+  width: 16px;
+  height: 16px;
+}
+.preview-panel {
+  padding-block: 18px;
+}
+.route-head {
+  font-size: 13px;
+  color: var(--muted);
+}
+.route-head .row {
+  gap: 10px 18px;
+}
+.route-head strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+.highway-info {
+  align-items: start;
+}
+.highway-info .jump {
+  margin-top: 16px;
+}
+.highway-info .intent {
+  padding: 14px 16px;
+  background: var(--soft);
+  border-radius: 14px;
+  line-height: 1.6;
+  font-size: 14px;
+  margin-bottom: 20px;
+  overflow-wrap: anywhere;
+}
+.total-score {
+  color: var(--blue-dark);
+  font-size: 24px;
+  letter-spacing: -0.044em;
+}
+.score-bars {
+  display: grid;
+  gap: 15px;
+}
+.score-bars > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 570;
+}
+.score-bars small {
+  font-size: 12px;
+  font-weight: 440;
+  color: var(--muted);
+}
+.score-bars strong {
+  font-variant-numeric: tabular-nums;
+}
+.score-bars progress {
+  appearance: none;
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 7px;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #e6ece0;
+  accent-color: var(--blue);
+}
+.score-bars progress::-webkit-progress-bar {
+  background: #e6ece0;
+}
+.score-bars progress::-webkit-progress-value {
+  background: var(--blue);
+  border-radius: 8px;
+}
+.path-scores details {
+  border-bottom: 1px solid var(--line);
+}
+.path-scores summary {
+  padding: 15px 0;
+  font-size: 14px;
+}
+.path-scores summary span:last-child {
+  float: right;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.path-scores summary::marker {
+  color: var(--blue-dark);
+}
+.path-scores details[open] summary {
+  margin-bottom: 0;
+}
+.path-scores details > div {
+  background: var(--soft);
+  border-radius: 13px;
+  padding: 15px;
+  margin-bottom: 15px;
+}
+.path-steps {
+  font-size: 13px;
+  font-weight: 540;
+  gap: 6px;
+}
+.path-steps span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.path-steps svg {
+  color: #0081a3;
+}
+.path-scores .score-bars {
+  gap: 8px;
+}
+.path-scores progress {
+  height: 4px;
+}
+.path-scores code {
+  color: var(--muted);
+  font-size: 11px;
+}
+.exclusion {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 14px;
+}
+.exclusion svg {
+  margin-top: 2px;
+  color: #9e0f89;
+}
+@media (max-width: 780px) {
+  .preview {
+    grid-template-columns: 1fr;
+  }
+  .preview .preview-hint {
+    grid-row: 3;
+  }
+  .preview .btn {
+    width: 100%;
+  }
+  .highway-info {
+    grid-template-columns: 1fr;
+  }
 }
