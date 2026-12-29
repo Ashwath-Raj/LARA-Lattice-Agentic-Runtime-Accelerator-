@@ -1,0 +1,6 @@
+# Optional adapters. Install only the dependencies for the services you select.
+psycopg[binary,pool]>=3.2,<4
+boto3>=1.35,<2
+google-genai>=1,<3
+google-cloud-firestore>=2.19,<3
+google-cloud-storage>=3,<4

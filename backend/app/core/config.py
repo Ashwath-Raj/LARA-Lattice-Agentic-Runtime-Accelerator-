@@ -1,106 +1,185 @@
-from typing import Optional, List
+"""Server-only configuration. Selecting an environment never selects a cloud."""
+
+from pathlib import Path
+from typing import Literal
+from urllib.parse import urlsplit
+
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field, AliasChoices
+
+ROOT = Path(__file__).resolve().parents[3]
+
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        hide_input_in_errors=True,
+        env_ignore_empty=True,
+    )
 
     PROJECT_NAME: str = "LARA Runtime"
-    VERSION: str = "1.0.0"
-    ENVIRONMENT: str = Field(default="development", validation_alias=AliasChoices("ENVIRONMENT", "APP_ENV"), description="development, test, production")
-    LOG_LEVEL: str = Field(default="INFO", description="DEBUG, INFO, WARNING, ERROR")
-
-    # Security & Sessions
-    SECRET_KEY: Optional[str] = Field(default=None, description="HMAC signing key; required in production (min 32 chars)")
+    VERSION: str = "2.0.0"
+    ENVIRONMENT: Literal["development", "test", "production", "prod"] = Field(
+        default="development", validation_alias=AliasChoices("ENVIRONMENT", "APP_ENV")
+    )
+    LOG_LEVEL: str = "INFO"
+    SECRET_KEY: str | None = Field(None, repr=False)
     SESSION_COOKIE_NAME: str = "lara_session"
-    SESSION_MAX_AGE_SECONDS: int = 86400  # 24 hours
-    COOKIE_SECURE: bool = False  # Set to True in production HTTPS
-    COOKIE_SAMESITE: str = "lax"
-    DEMO_PASSWORD: str = Field(default="demo-password", description="Default password for seeded demo accounts in non-production")
-    CORS_ALLOWED_ORIGINS: List[str] = Field(
-        default_factory=lambda: [
-            "http://localhost:5173",
-            "http://127.0.0.1:5173",
-            "http://localhost:3000",
-            "http://localhost:8080"
-        ],
-        description="Explicit allowed CORS origins. Wildcard * prohibited when credentials are enabled."
+    SESSION_MAX_AGE_SECONDS: int = Field(86400, ge=60, le=2592000)
+    COOKIE_SECURE: bool = False
+    COOKIE_SAMESITE: Literal["strict", "lax"] = "lax"
+    CORS_ALLOWED_ORIGINS: list[str] = []
+    DEMO_PASSWORD: str = Field("demo-password", repr=False)
+    LARA_DEMO: bool | None = None
+    LARA_DATA_DIR: Path = ROOT / ".lara"
+    LARA_REPOSITORY: Literal["sqlite", "postgres", "firestore", "memory"] = "sqlite"
+    LARA_STORAGE: Literal["local", "s3", "gcs"] = "local"
+    DATABASE_URL: str | None = Field(None, repr=False)
+    S3_BUCKET: str | None = None
+    S3_ENDPOINT_URL: str | None = None
+    S3_REGION: str | None = None
+
+    # Optional services. Nothing in the base install imports a cloud SDK.
+    GOOGLE_CLOUD_PROJECT: str | None = None
+    FIRESTORE_DATABASE: str = "(default)"
+    GCS_BUCKET: str | None = None
+    VERTEX_AI_LOCATION: str = "global"
+    VERTEX_AI_MODEL: str | None = None
+    LARA_USE_LIVE_FIRESTORE: bool = False
+    LARA_USE_LIVE_VERTEX_AI: bool = False
+
+    LARA_MODEL_PROVIDER: Literal["ollama", "openai", "gemini", "anthropic", "vertex", "rules"] = (
+        "ollama"
     )
+    LARA_MODEL: str | None = None
+    LARA_MODEL_BASE_URL: str | None = None
+    LARA_MODEL_API_KEY: str | None = Field(None, repr=False)
+    LARA_MODEL_TIMEOUT_SECONDS: float = Field(120, ge=1, le=600)
+    LARA_MODEL_FORMAT: Literal["json_schema", "json_object", "text"] = "json_schema"
+    LARA_MODEL_MAX_TOKENS: int = Field(768, ge=128, le=8192)
+    LARA_MODEL_MAX_CLASSIFICATION: Literal["INTERNAL", "CONFIDENTIAL"] = "INTERNAL"
+    LARA_MODEL_CONCURRENCY: int = Field(1, ge=1, le=16)
+    LARA_MODEL_CONTEXT_SIZE: int = Field(4096, ge=2048, le=131072)
 
-    # Google Cloud settings (Target Project must be supplied by the user/environment)
-    GOOGLE_CLOUD_PROJECT: Optional[str] = Field(default=None, description="GCP project ID; required in production")
-    FIRESTORE_DATABASE: str = Field(default="(default)")
-    GCS_BUCKET: Optional[str] = Field(default=None, description="Private GCS bucket; required in production")
-    VERTEX_AI_LOCATION: str = Field(default="global", description="Vertex AI location (e.g. global, asia-northeast1)")
-    VERTEX_AI_MODEL: str = Field(default="gemini-3.8-flash", description="Vertex AI model; gemini-2.5-flash retired Oct 2026")
-
-    # goboxd Sandbox Settings
-    GOBOXD_BASE_URL: str = Field(default="http://localhost:8081")
-    GOBOXD_INTERNAL_AUTH_TOKEN: Optional[str] = Field(default=None, description="Internal auth token for goboxd proxy")
-    GOBOXD_TIMEOUT_SECONDS: float = 15.0
-    GOBOXD_KILL_SWITCH: bool = Field(default=True, description="When true, all sandbox execution is blocked (fail closed)")
-    GOBOXD_TLS_CA_CERT_PATH: Optional[str] = Field(default=None, description="Path to CA certificate bundle for goboxd TLS verification")
-    GOBOXD_TLS_CLIENT_CERT_PATH: Optional[str] = Field(default=None, description="Path to client certificate for goboxd mTLS")
-    GOBOXD_TLS_CLIENT_KEY_PATH: Optional[str] = Field(default=None, description="Path to client private key for goboxd mTLS")
+    GOBOXD_BASE_URL: str = "http://localhost:8081"
+    GOBOXD_INTERNAL_AUTH_TOKEN: str | None = Field(None, repr=False)
+    GOBOXD_TIMEOUT_SECONDS: float = Field(15, gt=0, le=120)
+    GOBOXD_KILL_SWITCH: bool = True
+    GOBOXD_TLS_CA_CERT_PATH: str | None = None
+    GOBOXD_TLS_CLIENT_CERT_PATH: str | None = None
+    GOBOXD_TLS_CLIENT_KEY_PATH: str | None = None
     SANDBOX_MAX_WALL_TIME_S: int = 10
-    SANDBOX_MAX_MEMORY_KB: int = 1048576  # 1 GB
+    SANDBOX_MAX_MEMORY_KB: int = 1048576
     SANDBOX_MAX_PROCESSES: int = 100
-    SANDBOX_MAX_OUTPUT_BYTES: int = 65536  # 64 KB maximum response output
-    SANDBOX_ALLOWED_LANGUAGES: List[str] = Field(default_factory=lambda: ["py3", "cpp", "c"])
+    SANDBOX_MAX_OUTPUT_BYTES: int = 65536
+    SANDBOX_ALLOWED_LANGUAGES: list[str] = ["py3", "cpp", "c"]
 
-    # Graph Traversal Limits
-    GRAPH_MAX_DEPTH: int = 5
-    GRAPH_MAX_PATHS: int = 50
-    GRAPH_CACHE_TTL_SECONDS: int = 300
+    GRAPH_MAX_DEPTH: int = Field(5, ge=1, le=12)
+    GRAPH_MAX_PATHS: int = Field(50, ge=1, le=500)
+    GRAPH_CACHE_TTL_SECONDS: int = Field(60, ge=0, le=3600)
+    TASK_TIMEOUT_SECONDS: int = Field(420, ge=10, le=3600)
+    APPROVAL_TTL_SECONDS: int = Field(86400, ge=60, le=2592000)
+    MAX_REQUEST_BODY_BYTES: int = 1048576
+    MAX_UPLOAD_SIZE_BYTES: int = Field(10485760, ge=1024, le=26214400)
+    ALLOWED_UPLOAD_MIME_TYPES: list[str] = [
+        "application/pdf",
+        "text/plain",
+        "text/markdown",
+        "application/json",
+        "image/png",
+        "image/jpeg",
+    ]
 
-    # Task Orchestration Limits
-    TASK_TIMEOUT_SECONDS: int = 120
-    MAX_REQUEST_BODY_BYTES: int = 1048576  # 1 MB
+    @property
+    def production(self) -> bool:
+        return self.ENVIRONMENT in {"production", "prod"}
 
-    # File Storage Limits
-    MAX_UPLOAD_SIZE_BYTES: int = 10485760  # 10 MB
-    ALLOWED_UPLOAD_MIME_TYPES: List[str] = Field(
-        default_factory=lambda: [
-            "application/pdf",
-            "text/plain",
-            "text/markdown",
-            "application/json",
-            "image/png",
-            "image/jpeg"
-        ]
-    )
+    @model_validator(mode="after")
+    def validate_profile(self):
+        if self.LARA_USE_LIVE_FIRESTORE:
+            self.LARA_REPOSITORY = "firestore"
+        if self.LARA_USE_LIVE_VERTEX_AI:
+            self.LARA_MODEL_PROVIDER = "vertex"
+        if self.LARA_DEMO is None:
+            self.LARA_DEMO = not self.production and self.LARA_REPOSITORY in {"sqlite", "memory"}
+        if self.production:
+            if self.LARA_DEMO or self.LARA_REPOSITORY == "memory":
+                raise ValueError("Production requires durable storage and disables demo accounts")
+            if (
+                not self.SECRET_KEY
+                or len(self.SECRET_KEY) < 32
+                or self.SECRET_KEY.startswith("lara-")
+            ):
+                raise ValueError("Set a unique SECRET_KEY of at least 32 characters")
+            if not self.COOKIE_SECURE:
+                raise ValueError("Set COOKIE_SECURE=true and terminate HTTPS at the public origin")
+        if "*" in self.CORS_ALLOWED_ORIGINS:
+            raise ValueError("Wildcard origins are incompatible with credentialed sessions")
+        if self.LARA_REPOSITORY == "postgres" and not self.DATABASE_URL:
+            raise ValueError("PostgreSQL requires DATABASE_URL")
+        if self.LARA_STORAGE == "s3" and not self.S3_BUCKET:
+            raise ValueError("S3 requires S3_BUCKET")
+        if self.LARA_STORAGE == "gcs" and not self.GCS_BUCKET:
+            raise ValueError("GCS requires GCS_BUCKET")
+        if (
+            self.LARA_STORAGE == "gcs"
+            or self.LARA_REPOSITORY == "firestore"
+            or self.LARA_MODEL_PROVIDER == "vertex"
+        ) and not self.GOOGLE_CLOUD_PROJECT:
+            raise ValueError("The selected Google adapter requires GOOGLE_CLOUD_PROJECT")
+        if not self.GOBOXD_KILL_SWITCH:
+            if not self.GOBOXD_INTERNAL_AUTH_TOKEN or len(self.GOBOXD_INTERNAL_AUTH_TOKEN) < 16:
+                raise ValueError("Enabling goboxd requires a private authentication token")
+            if self.production and not self.GOBOXD_BASE_URL.startswith("https://"):
+                raise ValueError("Production goboxd requires HTTPS")
+        if self.LARA_MODEL_PROVIDER == "ollama":
+            self.LARA_MODEL = self.LARA_MODEL or "gemma4:e2b-it-q4_K_M"
+            self.LARA_MODEL_BASE_URL = self.LARA_MODEL_BASE_URL or "http://127.0.0.1:11434"
+        elif self.LARA_MODEL_PROVIDER == "rules":
+            self.LARA_MODEL = "evidence-rules-v1"
+        elif self.LARA_MODEL_PROVIDER == "vertex":
+            self.LARA_MODEL = self.LARA_MODEL or self.VERTEX_AI_MODEL
+        else:
+            self.LARA_MODEL_BASE_URL = (
+                self.LARA_MODEL_BASE_URL
+                or {
+                    "openai": "https://api.openai.com/v1",
+                    "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
+                    "anthropic": "https://api.anthropic.com/v1",
+                }[self.LARA_MODEL_PROVIDER]
+            )
+            if not self.LARA_MODEL_API_KEY and (
+                self.LARA_MODEL_PROVIDER != "openai"
+                or self.LARA_MODEL_BASE_URL.rstrip("/") == "https://api.openai.com/v1"
+            ):
+                raise ValueError("Set LARA_MODEL_API_KEY for this hosted provider")
+        if not self.LARA_MODEL or not self.LARA_MODEL.strip():
+            raise ValueError("Set LARA_MODEL to a model available at the selected provider")
+        if self.LARA_MODEL_BASE_URL:
+            url = urlsplit(self.LARA_MODEL_BASE_URL)
+            if (
+                url.scheme not in {"http", "https"}
+                or not url.hostname
+                or url.username
+                or url.password
+                or url.query
+                or url.fragment
+            ):
+                raise ValueError(
+                    "Use an HTTP(S) base URL without embedded credentials or query parameters"
+                )
+            if (
+                self.LARA_MODEL_API_KEY
+                and url.scheme != "https"
+                and url.hostname not in {"localhost", "127.0.0.1", "::1"}
+            ):
+                raise ValueError("Model API keys require HTTPS outside loopback")
+        return self
 
     def get_secret_key(self) -> str:
-        if self.SECRET_KEY:
-            return self.SECRET_KEY
-        if self.ENVIRONMENT.lower() in ["production", "prod"]:
-            raise ValueError("SECRET_KEY must be configured in production environment!")
-        return "lara-development-insecure-key-minimum-32-characters"
+        return self.SECRET_KEY or "lara-local-development-only"
 
-    def get_goboxd_token(self) -> str:
-        if self.GOBOXD_INTERNAL_AUTH_TOKEN:
-            return self.GOBOXD_INTERNAL_AUTH_TOKEN
-        if self.ENVIRONMENT.lower() in ["production", "prod"]:
-            raise ValueError("GOBOXD_INTERNAL_AUTH_TOKEN must be configured in production environment!")
-        return "dev-internal-token-goboxd"
 
 settings = Settings()
-if settings.ENVIRONMENT.lower() in ["production", "prod"]:
-    # Validate required production settings
-    if not settings.SECRET_KEY or len(settings.SECRET_KEY) < 32:
-        raise ValueError("Production startup failed: SECRET_KEY is missing or shorter than 32 characters")
-    if not settings.GOOGLE_CLOUD_PROJECT:
-        raise ValueError("Production startup failed: GOOGLE_CLOUD_PROJECT must be configured")
-    if not settings.GCS_BUCKET:
-        raise ValueError("Production startup failed: GCS_BUCKET must be configured")
-    if not settings.COOKIE_SECURE:
-        raise ValueError("Production startup failed: COOKIE_SECURE must be True in production")
-    if "*" in settings.CORS_ALLOWED_ORIGINS:
-        raise ValueError("Production startup failed: Wildcard CORS origin is prohibited in production")
-    if not settings.GOBOXD_KILL_SWITCH:
-        if not settings.GOBOXD_INTERNAL_AUTH_TOKEN or len(settings.GOBOXD_INTERNAL_AUTH_TOKEN) < 16:
-            raise ValueError("Production startup failed: GOBOXD_INTERNAL_AUTH_TOKEN must be securely configured when GOBOXD_KILL_SWITCH is False")
-        if "localhost" in settings.GOBOXD_BASE_URL or "127.0.0.1" in settings.GOBOXD_BASE_URL:
-            raise ValueError("Production startup failed: GOBOXD_BASE_URL must not point to localhost in production")
-        if not settings.GOBOXD_BASE_URL.startswith("https://"):
-            raise ValueError("Production startup failed: GOBOXD_BASE_URL must use HTTPS in production")
