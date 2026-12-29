@@ -1419,7 +1419,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/PrincipalResponse'
+                  $ref: '#/components/schemas/DirectoryEntry'
                 title: Response List Principals Api V1 Governance Principals Get
         '422':
           description: Request outside the accepted schema or limits
@@ -3668,6 +3668,42 @@ components:
       - principal
       - session_expires_at
       title: DemoLoginResponse
+    DirectoryEntry:
+      properties:
+        tenant_id:
+          type: string
+          title: Tenant Id
+        synthetic:
+          type: boolean
+          title: Synthetic
+          default: false
+        principal_id:
+          type: string
+          title: Principal Id
+        display_name:
+          type: string
+          title: Display Name
+        roles:
+          items:
+            type: string
+          type: array
+          title: Roles
+        attributes:
+          additionalProperties: true
+          type: object
+          title: Attributes
+        disabled:
+          type: boolean
+          title: Disabled
+          default: false
+      type: object
+      required:
+      - tenant_id
+      - principal_id
+      - display_name
+      - roles
+      - attributes
+      title: DirectoryEntry
     Edge:
       properties:
         edge_id:

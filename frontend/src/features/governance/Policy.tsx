@@ -100,8 +100,8 @@ export function Policy({ accounts }: { accounts: Identity[] }) {
                   onChange={(e) => setSubject(e.target.value)}
                 >
                   {accounts.map((p) => (
-                    <option key={p.principal_id} value={p.principal_id}>
-                      {p.display_name} · {p.roles.map(label).join(', ')}
+                    <option key={p.principal_id} value={p.principal_id} disabled={p.disabled}>
+                      {p.display_name} · {p.disabled ? 'Access disabled' : p.roles.map(label).join(', ')}
                     </option>
                   ))}
                 </select>
@@ -226,6 +226,11 @@ export function AccountInfo({ user }: { user: Identity }) {
         <div>
           <h3>{user.display_name}</h3>
           <code>{user.principal_id}</code>
+          {user.disabled && (
+            <div>
+              <Badge>Access disabled</Badge>
+            </div>
+          )}
         </div>
       </div>
       <Meta

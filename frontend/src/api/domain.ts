@@ -1,5 +1,6 @@
 export interface Identity {
   principal_id: string
+  disabled?: boolean
   tenant_id: string
   display_name: string
   roles: string[]

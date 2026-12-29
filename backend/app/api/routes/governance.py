@@ -14,7 +14,11 @@ repo = get_repository()
 audit = AuditService(repo)
 
 
-@router.get("/principals", response_model=list[PrincipalResponse])
+class DirectoryEntry(PrincipalResponse):
+    disabled: bool = False
+
+
+@router.get("/principals", response_model=list[DirectoryEntry])
 def list_principals(principal: Principal = Depends(get_current_principal)):
     if "runtime_admin" not in principal.roles:
         raise PolicyDeniedError("Only administrators can view workspace accounts")

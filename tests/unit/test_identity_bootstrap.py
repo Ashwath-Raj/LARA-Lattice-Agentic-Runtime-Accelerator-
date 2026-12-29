@@ -61,6 +61,40 @@ def test_bootstrap_idempotency_rotation_and_audit(repo, account):
     assert len(events) == 2 and args["password_hash"] not in str(events)
 
 
+def test_disable_blocks_sessions_and_reactivation_requires_new_credentials(repo, account):
+    service, args = account
+    service.bootstrap_principal(**args)
+    user = args["principal_id"]
+    token = service.authenticate_demo_principal(user, PASSWORD).session_id
+    with pytest.raises(ValueError):
+        service.disable_principal("other", user, "Example offboarding")
+    service.disable_principal("private", user, "Example offboarding")
+    assert not repo.get("principals", user)["password_hash"]
+    assert service.bootstrap_principal(**args)["status"] == "exists"
+    with pytest.raises(AuthenticationError):
+        service.authenticate_demo_principal(user, PASSWORD)
+    with pytest.raises(AuthenticationError):
+        service.validate_session(token)
+    service.bootstrap_principal(
+        **{**args, "password_hash": hash_password("new example password")}, force_reset=True
+    )
+    assert service.get_principal(user).credential_version == 3
+    with pytest.raises(AuthenticationError):
+        service.validate_session(token)
+    events = repo.list("audit_events", {"event_type": "PRINCIPAL_DISABLED"})
+    assert len(events) == 1 and events[0]["resource_id"] == user
+
+
+def test_bootstrap_refuses_missing_workspace_or_unknown_operations_scope(repo, account):
+    service, args = account
+    with pytest.raises(ValueError):
+        service.bootstrap_principal(**{**args, "tenant_id": "unknown"})
+    repo.update("graph_meta", "private|current", {"work_scopes": []})
+    with pytest.raises(ValueError):
+        service.bootstrap_principal(**args)
+    assert repo.get("principals", args["principal_id"]) is None
+
+
 def test_auth_tenant_isolation(repo, account):
     service, args = account
     service.bootstrap_principal(**args)

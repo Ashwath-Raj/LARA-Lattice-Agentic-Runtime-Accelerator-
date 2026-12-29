@@ -4,6 +4,7 @@ import argparse
 import os
 from getpass import getpass
 
+from backend.app.core.errors import LARAError
 from backend.app.core.security import hash_password
 from backend.app.domain.models import RoleEnum
 from backend.app.services.identity import IdentityService
@@ -27,20 +28,23 @@ def main():
     password = os.environ.pop("LARA_BOOTSTRAP_PASSWORD", None) or getpass("Initial password: ")
     if not 16 <= len(password) <= 512:
         parser.error("Use a password with 16 to 512 characters")
-    result = IdentityService().bootstrap_principal(
-        args.principal_id,
-        args.display_name,
-        [args.role],
-        {
-            "department": args.department,
-            "project": args.project,
-            "clearance": args.clearance,
-            "employment_status": "active",
-        },
-        hash_password(password),
-        tenant_id=args.tenant,
-        force_reset=args.force_reset,
-    )
+    try:
+        result = IdentityService().bootstrap_principal(
+            args.principal_id,
+            args.display_name,
+            [args.role],
+            {
+                "department": args.department,
+                "project": args.project,
+                "clearance": args.clearance,
+                "employment_status": "active",
+            },
+            hash_password(password),
+            tenant_id=args.tenant,
+            force_reset=args.force_reset,
+        )
+    except (ValueError, LARAError) as exc:
+        parser.error(str(exc))
     print(args.principal_id, result["status"])
 
 

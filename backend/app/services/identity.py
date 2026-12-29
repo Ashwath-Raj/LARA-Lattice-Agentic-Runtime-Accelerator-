@@ -156,20 +156,61 @@ class IdentityService:
             "credential_version": existing.get("credential_version", 1) + 1 if existing else 1,
             "updated_at": now_iso(),
         }
+        meta_key = ("graph_meta", tenant_key(tenant_id, "current"))
+        meta = self.repo.get(*meta_key)
+        if not active_member(principal, meta):
+            raise ValueError(
+                "Import the workspace first and use an active role with a matching project and department"
+            )
         event = self.audit.event(
             "PRINCIPAL_PROVISIONED",
             actor,
             tenant_id=tenant_id,
             action="principal.bootstrap",
             resource_id=principal_id,
-            details={"roles": roles},
+            details={"roles": roles, "reactivated": bool(existing and existing.get("disabled"))},
         )
-        self.audit.commit({key: principal}, {key: existing}, event)
+        self.audit.commit({key: principal}, {key: existing, meta_key: meta}, event)
         return {
             "status": "reset" if existing else "created",
             "principal_id": principal_id,
             "action": "written",
         }
+
+    def disable_principal(self, tenant_id: str, principal_id: str, reason: str):
+        """Revoke a provisioned account while preserving its work and actor IDs."""
+        if tenant_id == DEMO_TENANT or not all(
+            _PROFILE_ID.fullmatch(value) for value in (tenant_id, principal_id)
+        ):
+            raise ValueError("Specify a valid imported workspace and account")
+        if not 8 <= len(reason.strip()) <= 400:
+            raise ValueError("Provide an audit reason of 8 to 400 characters")
+        key = ("principals", principal_id)
+        current = self.repo.get(*key)
+        if not current or current.get("tenant_id") != tenant_id:
+            raise ValueError("No provisioned account in this workspace matches that ID")
+        if current.get("disabled"):
+            return "already disabled"
+        disabled = {
+            **current,
+            "disabled": True,
+            "password_hash": None,
+            "credential_version": current.get("credential_version", 1) + 1,
+            "updated_at": now_iso(),
+        }
+        self.audit.commit(
+            {key: disabled},
+            {key: current},
+            self.audit.event(
+                "PRINCIPAL_DISABLED",
+                "system:bootstrap",
+                tenant_id=tenant_id,
+                action="principal.disable",
+                resource_id=principal_id,
+                details={"reason": reason.strip()},
+            ),
+        )
+        return "disabled"
 
     def validate_session(self, session_id: str | None) -> Principal:
         if not session_id or len(session_id) > 160:

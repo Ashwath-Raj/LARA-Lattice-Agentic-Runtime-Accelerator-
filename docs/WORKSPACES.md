@@ -47,6 +47,19 @@ Principal IDs are unique across the entire store. Re-running bootstrap retains a
 | `runtime_admin` | Manage resource availability and controlled strategy changes. This role alone cannot approve maintenance. Operational evidence still requires a matching scope. |
 | `auditor` | Read permitted audit history and pilot measures. Use a dedicated account with this role only. |
 
+## Disable a provisioned account
+
+Use the workspace administrator's shell with the same configuration as the service. Pass a short reason suitable for the audit history. The command line can also be visible in shell history. For example, to withdraw the training account after the exercise, run the following.
+
+```sh
+.venv/bin/python -m scripts.disable_principal --tenant example-workshop \
+  --principal-id training-operator --reason "Training access ended"
+```
+
+Disabling removes the stored password hash, advances the credential version and records the reason. The next authenticated request fails. Active work rechecks the account before further delegation. A supervisor cannot accept a draft under the old grant. This cannot retract data already sent to a model. The original actor ID, cases and audit events remain available under the usual access rules.
+
+Disabled accounts remain visible under **Governance → Identities** for administrators. To reinstate an account, rerun the original bootstrap command with the intended role and scope, add `--force-reset` and supply a new password. Existing sessions stay invalid. Disabling the last active account leaves the workspace unavailable until an account is provisioned.
+
 ## Prepare a real snapshot
 
 1. Export one tenant using `format: lara.workspace.v1` and set `synthetic` accurately. Separate training and operational data. Keep private source files outside the source tree.
