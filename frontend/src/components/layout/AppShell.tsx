@@ -237,7 +237,10 @@ export function AppShell({
   const runtime = useQuery<Runtime>('/health/runtime', { poll: 60000 })
   const approvals = useQuery<Approval[]>('/approvals', { poll: 30000 })
   const [popup, setPopup] = useState<Popup>()
-  const title = destinations.find((p) => p.id === route.section)?.name ?? 'Page unavailable'
+  const title =
+    route.section === 'tasks' && route.id && route.params.get('view') === 'report'
+      ? 'Case report'
+      : (destinations.find((p) => p.id === route.section)?.name ?? 'Page unavailable')
   const logout = useAction()
   const main = useRef<HTMLElement>(null)
   const showRuntime = () => setPopup('runtime')

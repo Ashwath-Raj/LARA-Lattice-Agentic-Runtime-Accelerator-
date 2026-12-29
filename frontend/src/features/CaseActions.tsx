@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { BookPlus, Download, MessageSquarePlus, PencilLine, RotateCcw, XCircle } from 'lucide-react'
 import type { Accepted, Task } from '../api/domain'
 import { post, requestKey, useAction } from '../api/runtime'
-import { getApiBaseUrl } from '../api/transport'
 import { Button, Clipboard, Dialog, ErrorBox, Notice } from '../components/ui'
 import { go, has, isRunning, Link, taskLink } from '../components/navigation'
 import { useWorkspace } from '../components/layout/AppShell'
@@ -148,11 +147,11 @@ export default function CaseActions({ task, reload }: { task: Task; reload: () =
   }
   return (
     <>
-      {task.result && !task.redacted && (
-        <a className="btn muted" href={getApiBaseUrl() + '/tasks/' + task.task_id + '/bundle'} download>
+      {task.result && !task.redacted && !active && (
+        <Link className="btn muted" href={taskLink(task.task_id) + '?view=report'}>
           <Download size={17} />
           Export case
-        </a>
+        </Link>
       )}
       {!task.redacted && !active && !has(user, 'auditor') && (
         <Button kind="muted" onClick={() => setOperation('feedback')}>

@@ -1,0 +1,252 @@
+.report-page {
+  width: 100%;
+  max-width: 900px;
+  margin-inline: auto;
+}
+.report-page > .row {
+  margin-bottom: 24px;
+}
+.case-report {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.report-sheet {
+  background: white;
+  border-radius: var(--radius);
+  padding: clamp(22px, 4.5vw, 58px);
+  border: 1px solid var(--line);
+}
+.report-sheet + .report-sheet {
+  margin-top: 22px;
+}
+.report-heading,
+.case-report footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 2px solid var(--ink);
+}
+.report-heading > div:last-child {
+  display: grid;
+  text-align: right;
+}
+.report-heading > div:last-child span,
+.case-report footer,
+.report-meta,
+.report-readings th span {
+  font-size: 0.87em;
+  color: var(--muted);
+}
+.report-title {
+  margin: 24px 0 20px;
+}
+.report-title h1,
+.report-title h2 {
+  font-size: 2.35em;
+  letter-spacing: -0.05em;
+  font-weight: 780;
+  line-height: 1.12;
+}
+.report-title p {
+  color: var(--muted);
+  margin-top: 7px;
+}
+.report-label {
+  font-size: 0.86em;
+  font-weight: 730;
+  color: var(--blue-dark);
+  text-transform: uppercase;
+  letter-spacing: 0.075em;
+  margin-bottom: 8px;
+}
+.report-request {
+  margin-bottom: 18px;
+}
+.report-summary {
+  padding: 18px 20px;
+  border-left: 4px solid var(--blue);
+  background: #f5f5ff;
+}
+.report-summary h2,
+.report-block h2,
+.report-readings h2 {
+  font-size: 1.25em;
+  margin-bottom: 7px;
+}
+.report-sheet p {
+  line-height: 1.48;
+}
+.report-sheet p + p {
+  margin-top: 6px;
+}
+.report-readings,
+.report-block {
+  margin-top: 21px;
+}
+.report-block,
+.report-summary,
+.report-title,
+.report-heading,
+.report-sheet footer,
+.report-entry,
+.report-readings tr {
+  break-inside: avoid;
+}
+.report-readings h2,
+.report-title,
+.report-heading {
+  break-after: avoid;
+}
+.report-readings table {
+  font-size: 0.95em;
+  border-collapse: collapse;
+  text-align: left;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.report-readings th,
+.report-readings td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.report-readings th:first-child,
+.report-readings td:first-child {
+  padding-left: 0;
+}
+.report-readings th span {
+  display: block;
+  font-weight: 450;
+}
+.report-readings thead th {
+  color: var(--muted);
+  font-size: 0.92em;
+  font-weight: 570;
+}
+.report-checks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px 15px;
+  font-size: 0.92em;
+}
+.report-checks strong {
+  color: var(--blue-dark);
+  margin-right: 4px;
+}
+.case-report footer {
+  margin-top: 25px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--ink);
+  padding: 12px 0 0;
+  border-bottom: 0;
+}
+.report-entry {
+  display: grid;
+  grid-template-columns: 2.2em 1fr;
+  gap: 13px;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--line);
+}
+.report-number {
+  font-size: 0.92em;
+  height: 2.2em;
+  text-align: center;
+  line-height: 2.2em;
+  color: var(--blue-dark);
+  background: var(--blue-pale);
+  border-radius: 8px;
+  font-weight: 680;
+}
+.report-entry h3 {
+  font-size: 1.05em;
+  margin-bottom: 4px;
+}
+.report-entry p {
+  font-size: 0.96em;
+}
+.report-meta {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 17px;
+  margin-top: 7px;
+}
+.report-sheet code {
+  font-size: 1em;
+  color: inherit;
+}
+@media screen and (max-width: 650px) {
+  .report-checks {
+    grid-template-columns: 1fr;
+  }
+  .report-heading .brand {
+    font-size: 22px;
+    gap: 5px;
+  }
+  .report-heading .brand img {
+    width: 30px;
+    height: 30px;
+  }
+  .report-title h1,
+  .report-title h2 {
+    font-size: 1.85em;
+  }
+  .report-readings table {
+    table-layout: fixed;
+    font-size: 0.82em;
+  }
+  .report-readings th:first-child {
+    width: 33%;
+  }
+  .report-readings th,
+  .report-readings td {
+    padding-inline: 3px;
+  }
+}
+@page work-package {
+  margin: 15mm;
+}
+@media print {
+  .report-page {
+    page: work-package;
+    max-width: none;
+  }
+  .content:has(.report-page) {
+    display: block;
+    margin: 0;
+    width: auto;
+  }
+  .case-report {
+    font-size: 10pt;
+    print-color-adjust: exact;
+  }
+  .report-sheet {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+  }
+  .report-sheet + .report-sheet {
+    margin: 0;
+    break-before: page;
+  }
+  .report-entry {
+    padding: 9px 0;
+  }
+  .report-sheet .brand {
+    font-size: 24px;
+  }
+  .report-title {
+    margin: 16px 0;
+  }
+  .report-readings,
+  .report-block {
+    margin-top: 15px;
+  }
+  .report-checks {
+    gap: 5px 10px;
+  }
+  .case-report footer {
+    margin-top: 18px;
+  }
+}

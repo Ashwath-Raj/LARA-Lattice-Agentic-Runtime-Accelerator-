@@ -19,7 +19,7 @@ Use Python 3.12 or newer, or an existing Python 3 installation with `uv» availa
 ## Follow a case
 
 1. Choose **Start investigation → Inspection review**. Select `INS-204» on `P-204». You can attach the [sample field note](data/examples/inspection-note.md). Clear **Prepare a maintenance request** for a findings-only review.
-2. Open **Findings**, **Evidence**, **Specialists** and **Timeline**. Check the readings, their units, the effective procedure revision, uncertainty and original record references. **Needs review** preserves unresolved questions. A revised attempt gets a linked trace.
+2. Open **Findings**, **Evidence**, **Specialists** and **Timeline**. Check the readings, their units, the effective procedure revision, uncertainty and original record references. **Needs review** preserves unresolved questions. A revised attempt gets a linked trace. Choose **Export case** for a printable report, a PDF via the print dialog or the full JSON evidence bundle.
 3. Open **Information Highways**. Inspect the recorded route, select a node or use the list. Compare it with a fresh resolution under your current identity. The original route stays intact.
 4. Start an **Incident investigation** for `INC-204» with maintenance preparation enabled. Once verification passes, switch to **Supervisor** to inspect the draft in **Approvals**. Rejection and simulated acceptance both record the decision.
 5. Use **Audit Trail** to follow a trace or see pilot measures. A **Runtime admin** can inspect policy and resource availability, evaluate a proposed strategy in **Evolution Lab**, and explicitly promote or roll back eligible changes.

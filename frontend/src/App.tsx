@@ -13,6 +13,7 @@ const Approvals = lazy(() => import('./features/Approvals'))
 const Agents = lazy(() => import('./features/Agents'))
 const Highways = lazy(() => import('./features/highways/Highways'))
 const Investigation = lazy(() => import('./features/Investigation'))
+const CaseReport = lazy(() => import('./features/CaseReport'))
 const Intake = lazy(() => import('./features/Intake'))
 
 class PageBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -61,7 +62,9 @@ function Workbench() {
       case 'tasks':
         if (!id) return <Investigations />
         if (id === 'new' && canInvestigate(user)) return <Intake revision={params.get('revise')} />
-        if (/^tsk_[a-z0-9-]+$/i.test(id)) return <Investigation id={id} />
+        if (/^tsk_[a-z0-9-]+$/i.test(id)) {
+          return params.get('view') === 'report' ? <CaseReport id={id} /> : <Investigation id={id} />
+        }
         break
     }
     return (
