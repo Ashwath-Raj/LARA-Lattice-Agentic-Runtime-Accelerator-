@@ -1,6 +1,14 @@
 name: Verify public downloads
 
 "on":
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      revision:
+        type: string
+        required: true
   release:
     types: [published]
   workflow_dispatch:
@@ -18,7 +26,7 @@ permissions:
 jobs:
   downloads:
     name: Public URLs, package provenance and source archives
-    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    if: github.event_name != 'release' || !github.event.release.prerelease
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -30,9 +38,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: Verify the five public files against the tagged commit
+      - name: Verify the public files and Latest links against the tagged commit
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
-          PUBLISHED_SHA: ${{ github.event_name == 'release' && github.sha || '' }}
+          PUBLISHED_SHA: ${{ github.event_name == 'release' && github.sha || inputs.revision || '' }}
         run: bash .github/scripts/check-downloads.sh

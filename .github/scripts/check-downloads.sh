@@ -32,6 +32,16 @@ done
 download "$tag.zip" "archive/refs/tags/$tag.zip"
 download "$tag.tar.gz" "archive/refs/tags/$tag.tar.gz"
 
+# Check the README's moving links as well as the pinned URLs. Historical tags
+# still have five permanent downloads but should never be compared to Latest.
+if [[ "$(gh api "$repo/releases/latest" --jq .tag_name)" == "$tag" ]]; then
+  for file in LARA-portable.zip LARA-linux-amd64.tar.gz LARA-SHA256SUMS.txt; do
+    download "latest-$file" "releases/latest/download/$file"
+    cmp "$dist/$file" "$dist/latest-$file"
+  done
+  echo "All three Latest links matched the versioned files." >> "$GITHUB_STEP_SUMMARY"
+fi
+
 for file in LARA-portable.zip LARA-linux-amd64.tar.gz; do
   gh attestation verify "$dist/$file" --repo "$GITHUB_REPOSITORY" \
     --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/portable-build.yml" \
