@@ -1,6 +1,7 @@
 """Single origin for the browser, versioned API, and operational probes."""
 
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 import logging
 from pathlib import Path
 import re
@@ -39,9 +40,15 @@ logger = logging.getLogger("lara.runtime")
 
 @asynccontextmanager
 async def lifespan(app):
-    tasks.orchestrator.recover()
-    yield
-    tasks.orchestrator.executor.shutdown(wait=False, cancel_futures=True)
+    await asyncio.to_thread(tasks.orchestrator.recover)
+    maintenance = asyncio.create_task(tasks.orchestrator.maintain_queue())
+    try:
+        yield
+    finally:
+        maintenance.cancel()
+        with suppress(asyncio.CancelledError):
+            await maintenance
+        tasks.orchestrator.executor.shutdown(wait=False, cancel_futures=True)
 
 
 app = FastAPI(

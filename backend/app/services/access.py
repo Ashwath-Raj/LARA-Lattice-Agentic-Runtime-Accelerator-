@@ -45,6 +45,7 @@ def project_task(repo, p, task, *, summary=False):
     # changed after inference, withhold generated derivatives as well as raw evidence.
     view = {**task}
     view.pop("worker_id", None)
+    view.pop("lease_expires_at", None)
     view.pop("credential_version", None)
     if not can_read_work(p, task):
         view.update(

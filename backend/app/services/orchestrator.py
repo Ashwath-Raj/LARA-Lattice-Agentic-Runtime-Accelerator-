@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import logging
 from time import monotonic
+from threading import Lock
 from uuid import uuid4
 
 from backend.app.adapters.models import get_model_adapter, usage, ModelError
@@ -50,15 +51,49 @@ class OrchestratorService:
             max_workers=settings.LARA_MODEL_CONCURRENCY, thread_name_prefix="lara"
         )
 
+        self._scheduled: set[str] = set()
+        self._lock = Lock()
+
     def schedule(self, task_id):
-        self.executor.submit(self.execute_task_pipeline, task_id)
+        # The durable queue is authoritative. Keep local backlog bounded and
+        # avoid duplicate futures when multiple sweeps see the same queued row.
+        with self._lock:
+            if task_id in self._scheduled or len(self._scheduled) >= 64:
+                return
+            self._scheduled.add(task_id)
+
+        def release(future):
+            with self._lock:
+                self._scheduled.discard(task_id)
+            if not future.cancelled() and future.exception() is not None:
+                logger.error("Execution worker stopped", extra={"task_id": task_id})
+
+        try:
+            self.executor.submit(self.execute_task_pipeline, task_id).add_done_callback(release)
+        except RuntimeError:
+            with self._lock:
+                self._scheduled.discard(task_id)
+            # A worker is shutting down. The next one can claim this queued record.
 
     def recover(self):
-        # Another worker may also see a queued item. Only the atomic PLANNING claim wins.
-        for task in self.repo.list("tasks"):
-            self.expire_if_needed(task)
-            if task["status"] == "QUEUED" and not expired(task["deadline"]):
-                self.schedule(task["task_id"])
+        # Another process may also see a queued item. Only one atomic PLANNING claim wins.
+        pending = self.repo.tasks_in(RUNNING | {"AWAITING_APPROVAL"})
+        for task in sorted(pending, key=lambda row: row["created_at"]):
+            if (task.get("synthetic") and settings.production) or (
+                task.get("tenant_id") == "demo-enterprise" and not settings.LARA_DEMO
+            ):
+                continue
+            current = self.expire_if_needed(task)
+            if current["status"] == "QUEUED":
+                self.schedule(current["task_id"])
+
+    async def maintain_queue(self):
+        while True:
+            await asyncio.sleep(30)
+            try:
+                await asyncio.to_thread(self.recover)
+            except Exception as error:
+                logger.error("Queue recovery interrupted (%s)", type(error).__name__)
 
     def create_task(
         self,
@@ -180,6 +215,19 @@ class OrchestratorService:
             events = (change, *events)
         else:
             updated = {**task, "updated_at": now_iso(), **fields}
+        if updated["status"] in RUNNING:
+            # Each persisted stage renews the claim. An interrupted model invocation
+            # may already have incurred usage. Never replay it without a fresh request.
+            allowance = (
+                settings.LARA_MODEL_TIMEOUT_SECONDS + 30 if updated.get("active_agent") else 90
+            )
+            updated["lease_expires_at"] = min(
+                datetime.fromisoformat(updated["deadline"]),
+                datetime.now(timezone.utc) + timedelta(seconds=allowance),
+            ).isoformat()
+        else:
+            updated.pop("lease_expires_at", None)
+            updated.pop("worker_id", None)
         self.audit.commit({key: updated, **(writes or {})}, {key: task, **(checks or {})}, *events)
         return updated
 
@@ -241,13 +289,17 @@ class OrchestratorService:
         trace_token = trace_context.set(task["trace_id"])
         try:
             try:
-                task = self._save(task, "PLANNING")
+                task = self._save(task, "PLANNING", worker_id=uuid4().hex)
             except ConflictError:
                 return
             self._run(task)
         except Exception as exc:
             current = self.repo.get("tasks", task_id)
-            if not current or current["status"] not in RUNNING:
+            if (
+                not current
+                or current["status"] not in RUNNING
+                or current.get("worker_id") != task.get("worker_id")
+            ):
                 return
             if isinstance(exc, LARAError):
                 message, code = exc.message, exc.code
@@ -589,6 +641,35 @@ class OrchestratorService:
                     task,
                     "EXPIRED",
                     error={"code": "TASK_EXPIRED", "message": "The execution deadline passed."},
+                )
+            except ConflictError:
+                return self.repo.get("tasks", task["task_id"])
+        if (
+            task["status"] in RUNNING - {"QUEUED"}
+            and task.get("lease_expires_at")
+            and expired(task["lease_expires_at"])
+        ):
+            try:
+                return self._save(
+                    task,
+                    "FAILED",
+                    actor="system:recovery",
+                    error={
+                        "code": "EXECUTION_INTERRUPTED",
+                        "message": "The worker stopped before recording the result. Start a new attempt to continue.",
+                    },
+                    events=[
+                        event(
+                            self.audit,
+                            task,
+                            "EXECUTION_INTERRUPTED",
+                            actor="system:recovery",
+                            details={
+                                "from_status": task["status"],
+                                "agent_id": task.get("active_agent"),
+                            },
+                        )
+                    ],
                 )
             except ConflictError:
                 return self.repo.get("tasks", task["task_id"])
