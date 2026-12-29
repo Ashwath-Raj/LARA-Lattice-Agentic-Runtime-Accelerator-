@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from backend.app.adapters.models import get_model_adapter, usage, ModelError
 from backend.app.agents.registry import AgentRegistry
+from backend.app.agents.strategies import plan_for_version
 from backend.app.agents.specialists import Specialists
 from backend.app.core.config import settings
 from backend.app.core.errors import ConflictError, LARAError, PolicyDeniedError, ValidationError
@@ -272,11 +273,14 @@ class OrchestratorService:
         p = self._validate(task)
         plan = WorkPlan.model_validate(task["plan"])
         versions = {agent: self.registry.version(p.tenant_id, agent) for agent in AGENTS}
+        for agent, version in versions.items():
+            plan = plan_for_version(plan, agent, version["controls"])
         version_ids = {k: v["version_id"] for k, v in versions.items()}
         task = self._save(
             task,
             "ROUTING",
             agent_versions=version_ids,
+            plan=plan.model_dump(),
             events=[
                 event(
                     self.audit,
@@ -290,7 +294,7 @@ class OrchestratorService:
                 )
             ],
         )
-        route = self.highways.resolve_routes(p, task["task_id"], plan=plan)
+        route = self.highways.resolve_routes(p, task["task_id"], plan=plan, versions=versions)
         allowed = route["status"] == "RESOLVED"
         route_event = event(
             self.audit,

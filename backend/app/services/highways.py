@@ -14,13 +14,9 @@ from backend.app.services.planning import make_plan
 from backend.app.services.policy import PolicyEngine, graph_gate, valid_subject
 
 
-WEIGHTS = {
-    "relevance": 0.35,
-    "trust": 0.25,
-    "freshness": 0.20,
-    "availability": 0.10,
-    "cost_efficiency": 0.10,
-}
+from backend.app.agents.strategies import route_weights
+from backend.app.agents.registry import AgentRegistry, CATALOGUE
+
 # Direction in which the resolver seeks dependencies. The UI retains the original data-flow arrows.
 REVERSE = {"provides_context"}
 RELATIONSHIPS = REVERSE | {
@@ -192,7 +188,7 @@ class HighwayResolver:
         return meta, nodes, edges, decisions, excluded
 
     @staticmethod
-    def _candidate(capability, path, links, nodes, required):
+    def _candidate(capability, path, links, nodes, required, weights):
         records = [nodes[n] for n in path] + links
         trust = min(r["trust_score"] for r in records)
         latency = sum(r.get("latency_ms", 0) for r in records)
@@ -209,13 +205,20 @@ class HighwayResolver:
             "path": path,
             "edge_ids": [e["edge_id"] for e in links],
             "score_components": scores,
-            "score": round(sum(scores[k] * w for k, w in WEIGHTS.items()), 4),
+            "score": round(sum(scores[k] * w for k, w in weights.items()), 4),
         }
 
-    def resolve_routes(self, principal, task_id, purpose="incident_investigation", *, plan=None):
+    def resolve_routes(
+        self, principal, task_id, purpose="incident_investigation", *, plan=None, versions=None
+    ):
         plan = plan or make_plan(
             "Investigate operational incident and draft maintenance", purpose=purpose
         )
+        if versions is None:
+            registry = AgentRegistry(self.repo)
+            versions = {agent: registry.version(principal.tenant_id, agent) for agent in CATALOGUE}
+        controls = {k: v for version in versions.values() for k, v in version["controls"].items()}
+        weights = route_weights(controls)
         needs = set(plan.required_capabilities + plan.optional_capabilities)
         meta, nodes, edges, decisions, excluded = self._permitted(principal, plan.purpose, needs)
         adjacency = defaultdict(list)
@@ -235,7 +238,7 @@ class HighwayResolver:
             node = nodes[path[-1]]
             for capability in sorted(set(node["capabilities"]) & needs):
                 candidate = self._candidate(
-                    capability, path, links, nodes, plan.required_capabilities
+                    capability, path, links, nodes, plan.required_capabilities, weights
                 )
                 candidates[capability].append(candidate)
             if len(links) >= settings.GRAPH_MAX_DEPTH:
@@ -262,7 +265,7 @@ class HighwayResolver:
             excluded.append({"reason_code": "TRAVERSAL_BOUND"})
         components = {
             k: round(sum(c["score_components"][k] for c in selected) / max(1, len(selected)), 4)
-            for k in WEIGHTS
+            for k in weights
         }
         sources = [k for k in chosen if nodes[k]["type"] == "source"]
         return {
@@ -286,8 +289,8 @@ class HighwayResolver:
             "alternatives": alternatives,
             "excluded_candidates": excluded,
             "score_components": components,
-            "weights": WEIGHTS,
-            "score": round(sum(components[k] * w for k, w in WEIGHTS.items()), 4),
+            "weights": weights,
+            "score": round(sum(components[k] * w for k, w in weights.items()), 4),
             "policy_decision_ids": [decisions[k].decision_id for k in chosen],
             "nodes": [
                 {

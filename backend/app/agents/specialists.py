@@ -1,6 +1,8 @@
 """Small structured proposals. Facts and citations are materialized from the ledger by the runtime."""
 
 import json
+from datetime import datetime, timezone
+from backend.app.agents.strategies import strategy_output
 import re
 from typing import Literal
 
@@ -94,6 +96,15 @@ class Specialists:
         self.prompt = prompt
         self.results = {}
 
+    def review_fields(self, version):
+        ledger = {
+            key: {"source_id": ev.source_id, "record": ev.location}
+            for key, ev in self.items.items()
+        }
+        return strategy_output(
+            version["controls"], ledger, self.bundle.procedure, datetime.now(timezone.utc).date()
+        )
+
     def context(self, agent_id, version):
         ledger = {}
         for key, ev in self.items.items():
@@ -118,8 +129,7 @@ class Specialists:
                 for k, v in self.results["analysis"].items()
                 if k in {"references", "hypotheses", "recommendation", "uncertainty"}
             }
-        if version["controls"].get("revision_check"):
-            data["validated_revision"] = self.bundle.procedure
+        data.update(self.review_fields(version))
         instructions = (
             version["content"]
             + "\n"
@@ -182,7 +192,7 @@ class Specialists:
                 "INVALID_MODEL_OUTPUT",
                 502,
             ) from None
-        result = proposal.model_dump()
+        result = {**proposal.model_dump(), **self.review_fields(version)}
         role = agent_id.split(":")[1]
         if role in {"research", "analysis"}:
             items = references(self.items, proposal.references)
