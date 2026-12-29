@@ -28,7 +28,7 @@ export interface SourceRecord {
   site: string
   reported_at: string
 }
-export type Catalogue = Record<Purpose, SourceRecord[]>
+export type Catalogue = Partial<Record<Purpose, SourceRecord[]>>
 export interface Plan {
   workflow_id: string
   version: string

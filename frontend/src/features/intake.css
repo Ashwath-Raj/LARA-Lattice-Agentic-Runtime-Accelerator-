@@ -111,3 +111,26 @@
     grid-column: 2;
   }
 }
+.record-options {
+  display: grid;
+  max-height: 46dvh;
+  overflow-y: auto;
+}
+.record-options button {
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.record-options button:is(:hover, :focus-visible) {
+  background: var(--blue-pale);
+  outline-offset: -3px;
+}
+.record-options button > span {
+  display: grid;
+  gap: 4px;
+}
