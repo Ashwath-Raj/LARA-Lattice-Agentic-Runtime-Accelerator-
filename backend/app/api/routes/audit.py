@@ -2,6 +2,8 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Query
 from backend.app.services.audit import AuditService
 from backend.app.services.access import visible_events
+from backend.app.services.measures import PilotMeasures, report
+from backend.app.services.planning import Purpose
 from backend.app.core.dependencies import get_current_principal
 from backend.app.domain.models import Principal
 from backend.app.repositories.base import get_repository
@@ -50,6 +52,21 @@ def get_event(event_id: str, principal: Principal = Depends(get_current_principa
     if not result:
         raise NotFoundError("Event unavailable")
     return result[0]
+
+
+@router.get("/measures", response_model=PilotMeasures)
+def pilot_measures(
+    principal: Principal = Depends(get_current_principal),
+    days: int = Query(30, ge=1, le=365),
+    task_id: str | None = Query(None, max_length=80),
+    purpose: Purpose | None = None,
+    limit: int = Query(25, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    """Time from submission to each milestone for visible attempts or one investigation."""
+    return report(
+        repo, principal, days=days, task_id=task_id, purpose=purpose, limit=limit, offset=offset
+    )
 
 
 @router.get("/{trace_id}")

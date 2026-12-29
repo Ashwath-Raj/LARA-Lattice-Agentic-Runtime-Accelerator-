@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, ConfigDict
 from backend.app.schemas.api import TaskCreate, TaskAccepted, TaskResponse
 from backend.app.services.orchestrator import OrchestratorService
 from backend.app.services.audit import now_iso
+from backend.app.services.measures import measure
 from backend.app.services.retrieval import DeterministicKnowledgeRetrievalEngine
 from backend.app.services.access import require_task, visible, project_task, visible_events
 from backend.app.services.workflow import TERMINAL, event
@@ -103,13 +104,15 @@ def export_bundle(task_id: str, principal: Actor):
         action="task.export",
         policy_decision="ALLOW",
     )
+    events = list(reversed(get_task_events(task_id, principal)))
     return JSONResponse(
         {
             "format": "lara.work-package.v1",
             "exported_at": now_iso(),
             "notice": "Maintenance submission is simulated. No equipment control or production dispatch.",
             "task": TaskResponse.model_validate(task).model_dump(mode="json"),
-            "events": list(reversed(get_task_events(task_id, principal))),
+            "events": events,
+            "measures": measure(task, events).model_dump(mode="json"),
         },
         headers={"Content-Disposition": f'attachment; filename="lara-{task_id}.json"'},
     )
@@ -117,6 +120,7 @@ def export_bundle(task_id: str, principal: Actor):
 
 class Feedback(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    kind: Literal["FEEDBACK", "CORRECTION"] = "FEEDBACK"
     target: Literal["agent:research", "agent:analysis", "agent:verification"]
     message: str = Field(min_length=10, max_length=800)
 
@@ -137,6 +141,7 @@ def feedback(task_id: str, payload: Feedback, principal: Actor):
         "created_at": now_iso(),
         "observed_output": payload.message.strip(),
         "failure_type": "REVIEWER_FEEDBACK",
+        "kind": payload.kind,
         "synthetic": task["synthetic"],
         "reported_by": principal.principal_id,
     }
@@ -150,7 +155,7 @@ def feedback(task_id: str, payload: Feedback, principal: Actor):
             actor=principal.principal_id,
             resource_id=signal["failure_id"],
             action="feedback.submit",
-            details={"agent_id": payload.target},
+            details={"agent_id": payload.target, "kind": payload.kind},
         ),
     )
     return {"signal_id": signal["failure_id"]}
