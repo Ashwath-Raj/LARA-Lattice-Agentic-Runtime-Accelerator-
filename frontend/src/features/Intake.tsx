@@ -142,7 +142,7 @@ function RequestEditor({records}:{records:Catalogue}) {
         {model && <div className="scope-tip"><ShieldCheck size={18}/><p>Evidence sent to {label(model.provider)} is limited to {label(model.max_classification).toLowerCase()} clearance or below.</p></div>}
       </Panel>
       {offline && <Notice tone="attention">The selected model is unavailable. Check the model service before submitting. <button type="button" className="jump" onClick={runtime.reload}>Check again</button></Notice>}
-      {user.synthetic && <Notice tone="neutral">Use synthetic information only. Demo identities can be accessed by other users of this workspace.</Notice>}
+      {(user.synthetic || runtime.data?.demo) && <Notice tone="neutral">Use synthetic information only.{user.synthetic && ' Demo identities can be accessed by other users of this workspace.'}</Notice>}
       {maintenance && has(user,'supervisor') && <Notice tone="attention">You can’t approve your own request. A second supervisor in the same department is required.</Notice>}
     </aside>
   </form>

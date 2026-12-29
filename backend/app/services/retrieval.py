@@ -11,6 +11,7 @@ from backend.app.core.errors import ConflictError, PolicyDeniedError
 from backend.app.repositories.base import get_repository, tenant_key
 from backend.app.services.attachments import owned_attachment
 from backend.app.services.audit import AuditService, now_iso
+from backend.app.services.policy import scope_key
 from backend.app.services.planning import make_plan
 from backend.app.services.policy import PolicyEngine, LEVELS, clearance, matches_work, read_action
 
@@ -191,7 +192,14 @@ class DeterministicKnowledgeRetrievalEngine:
             raise PolicyDeniedError("Source access changed during retrieval")
         if node["document_key"] in {"attachments", "memory"}:
             return node, {}
-        doc = self.repo.get("sources", tenant_key(p.tenant_id, node["document_key"]))
+        name = node["document_key"]
+        manifests = node.get("scope_manifests")
+        if manifests is not None:
+            scope_id = scope_key(p.attributes["project"], p.attributes["department"])
+            name = f"{name}@{scope_id}"
+        doc = self.repo.get("sources", tenant_key(p.tenant_id, name))
+        if manifests is not None and (not doc or fingerprint(doc) != manifests.get(scope_id)):
+            raise ConflictError("The workspace index changed. Resolve the case again.")
         if not doc:
             return node, {}
         if doc.get("tenant_id") != p.tenant_id or not record_visible(
@@ -360,7 +368,24 @@ class DeterministicKnowledgeRetrievalEngine:
         result.issues.extend(errors)
         if asset.get("site") != record.get("site"):
             result.issues.append("The asset and report identify different sites.")
-        sop_node, sop, _ = load("procedure_check")
+        sop_node, sop, procedures = load("procedure_check")
+        # A provisioned workspace can supply a different current SOP for every asset.
+        # Its document and all revision metadata have already matched the graph digest.
+        if "scope_manifests" in sop_node:
+            applicable = [
+                doc
+                for doc in procedures
+                if doc["asset_id"] == result.asset_id and doc["status"] == "CURRENT"
+            ]
+            if len(applicable) != 1:
+                result.issues.append("A single current procedure for this asset is required.")
+                return result
+            sop = applicable[0]
+            sop_node = {
+                **sop_node,
+                "revision": sop["revision"],
+                "effective_date": sop["effective_date"],
+            }
         current = (
             sop.get("status") == "CURRENT"
             and sop.get("asset_id") == result.asset_id

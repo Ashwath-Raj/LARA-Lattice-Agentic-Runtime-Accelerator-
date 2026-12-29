@@ -135,7 +135,7 @@ export function AppShell({children,location:route}:{children:ReactNode;location:
         <Link href="/app/workbench" className="compact-brand"><Brand/></Link>
         <div className="location"><Network size={17}/> <span>Workbench</span><ChevronRight size={14}/><strong>{title}</strong></div>
         <div className="tools">
-          {user.synthetic && <span className="demo-label">Synthetic demo</span>}
+          {(user.synthetic || runtime.data?.demo) && <span className="demo-label">Synthetic demo</span>}
           <button className="search-trigger" aria-label="Search workspace" onClick={()=>setPopup('search')}><Search size={17}/><span>Search</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform)?'⌘ K':'Ctrl K'}</kbd></button>
           <button type="button" className="account" aria-label={'Account · '+user.display_name} onClick={()=>setPopup('account')}>
             <Avatar user={user}/><span><strong>{user.display_name}</strong><small>{label(user.roles[0])}</small></span><ChevronDown size={16}/>

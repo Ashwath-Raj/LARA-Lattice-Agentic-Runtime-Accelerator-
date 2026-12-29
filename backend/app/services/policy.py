@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 from uuid import uuid4
+from hashlib import sha256
 
 from backend.app.core.config import settings
 from backend.app.domain.models import Principal, PolicyDecision, PolicyDecisionEnum
@@ -91,6 +92,10 @@ def matches_work(p, row):
     )
 
 
+def scope_key(project, department):
+    return sha256(f"{len(project)}:{project}{department}".encode()).hexdigest()
+
+
 def graph_gate(p, record, purpose):
     """Neither an edge nor a node can independently confer access."""
     if not record or record.get("tenant_id") != p.tenant_id:
@@ -107,6 +112,12 @@ def graph_gate(p, record, purpose):
         return "PROJECT_MISMATCH"
     if record.get("department") and record["department"] != p.attributes.get("department"):
         return "DEPARTMENT_MISMATCH"
+    if "work_scopes" in record:
+        scope = scope_key(p.attributes["project"], p.attributes["department"])
+        if scope not in record["work_scopes"] or (
+            "scope_manifests" in record and scope not in record["scope_manifests"]
+        ):
+            return "WORK_SCOPE_UNAVAILABLE"
     if record.get("status") != "ACTIVE" or not record.get("enabled", True):
         return "RESOURCE_NOT_ACTIVE"
     if record.get("available") is False:

@@ -106,7 +106,8 @@ class OrchestratorService:
             "department": principal.attributes["department"],
             "credential_version": principal.credential_version,
             "classification": "INTERNAL",
-            "synthetic": principal.synthetic,
+            "synthetic": principal.synthetic
+            or bool(self.highways.get_version(principal).get("synthetic")),
             "title": (title or "").strip()
             or f"{plan.incident_id or plan.inspection_id or plan.asset_id or 'Operational'} investigation",
             "prompt": prompt.strip(),
@@ -522,7 +523,7 @@ class OrchestratorService:
                 "failure_type": "VERIFICATION_REVIEW",
                 "observed_output": "The verifier flagged citation coverage, revision or unsupported claims.",
                 "created_at": now_iso(),
-                "synthetic": p.synthetic,
+                "synthetic": task["synthetic"],
             }
             self._save(task, "NEEDS_REVIEW", result=result, events=[decision], writes=writes)
             return
