@@ -2,11 +2,13 @@ from typing import Optional, List, Dict, Any
 from enum import Enum
 from pydantic import BaseModel, Field
 
+
 class ClassificationLevel(str, Enum):
     PUBLIC = "PUBLIC"
     INTERNAL = "INTERNAL"
     CONFIDENTIAL = "CONFIDENTIAL"
     RESTRICTED = "RESTRICTED"
+
 
 class RoleEnum(str, Enum):
     OPERATOR = "operator"
@@ -14,15 +16,18 @@ class RoleEnum(str, Enum):
     RUNTIME_ADMIN = "runtime_admin"
     AUDITOR = "auditor"
 
+
 class PolicyDecisionEnum(str, Enum):
     ALLOW = "ALLOW"
     DENY = "DENY"
     REQUIRE_APPROVAL = "REQUIRE_APPROVAL"
     REDACT = "REDACT"
 
+
 class ApprovalDecisionEnum(str, Enum):
     APPROVE = "APPROVE"
     REJECT = "REJECT"
+
 
 class TaskStatusEnum(str, Enum):
     QUEUED = "QUEUED"
@@ -38,6 +43,7 @@ class TaskStatusEnum(str, Enum):
     BLOCKED_POLICY = "BLOCKED_POLICY"
     NEEDS_INPUT = "NEEDS_INPUT"
 
+
 class EvolutionStatusEnum(str, Enum):
     OBSERVED = "OBSERVED"
     DIAGNOSED = "DIAGNOSED"
@@ -48,12 +54,16 @@ class EvolutionStatusEnum(str, Enum):
     REJECTED = "REJECTED"
     ROLLED_BACK = "ROLLED_BACK"
 
+
 class Principal(BaseModel):
     principal_id: str
     display_name: str
     roles: List[str]
     attributes: Dict[str, Any] = Field(default_factory=dict)
-    tenant_id: str = "demo-enterprise"
+    tenant_id: str = Field(min_length=1)
+    credential_version: int = 1
+    synthetic: bool = False
+
 
 class Session(BaseModel):
     session_id: str
@@ -61,6 +71,7 @@ class Session(BaseModel):
     tenant_id: str
     created_at: str
     expires_at: str
+
 
 class PolicyDecision(BaseModel):
     decision: PolicyDecisionEnum
@@ -71,6 +82,7 @@ class PolicyDecision(BaseModel):
     resource_id: Optional[str] = None
     action: Optional[str] = None
     details: Optional[Dict[str, Any]] = None
+
 
 class DelegationScope(BaseModel):
     delegation_id: str
@@ -86,6 +98,7 @@ class DelegationScope(BaseModel):
     agent_id: str
     agent_version: str
 
+
 class AuditEvent(BaseModel):
     event_id: str
     timestamp: str
@@ -93,7 +106,7 @@ class AuditEvent(BaseModel):
     trace_id: Optional[str] = None
     task_id: Optional[str] = None
     principal_id: Optional[str] = None
-    tenant_id: str = "demo-enterprise"
+    tenant_id: str
     event_type: str
     action: Optional[str] = None
     resource_id: Optional[str] = None
@@ -101,22 +114,25 @@ class AuditEvent(BaseModel):
     reason_code: Optional[str] = None
     details: Dict[str, Any] = Field(default_factory=dict)
 
-class ResearchEvidence(BaseModel):
 
+class ResearchEvidence(BaseModel):
     source_id: str
     claim: str
     confidence: float = Field(ge=0.0, le=1.0)
+
 
 class ResearchAgentOutput(BaseModel):
     agent: str = "research_agent"
     evidence: List[ResearchEvidence] = Field(default_factory=list)
     unresolved_questions: List[str] = Field(default_factory=list)
 
+
 class AnalysisAgentOutput(BaseModel):
     agent: str = "analysis_agent"
     root_cause: Optional[str] = None
     hypotheses: List[str] = Field(default_factory=list)
     recommendation: Optional[str] = None
+
 
 class VerificationAgentOutput(BaseModel):
     agent: str = "verification_agent"

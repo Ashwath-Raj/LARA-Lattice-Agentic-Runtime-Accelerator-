@@ -1,135 +1,167 @@
-import uuid
-from datetime import datetime, timezone
-from typing import Optional, Dict, Any, List
-from backend.app.domain.models import Principal, Session
-from backend.app.core.errors import AuthenticationError, NotFoundError
+"""Authenticated sessions resolve the current server-side principal on every request."""
+
+from datetime import datetime, timedelta, timezone
+import hmac
+import secrets
+import re
+
+from backend.app.core.config import settings
+from backend.app.core.errors import AuthenticationError, ConflictError
+from backend.app.core.security import verify_password
+from backend.app.domain.models import Principal, Session, RoleEnum
 from backend.app.repositories.base import get_repository
+from backend.app.services.audit import AuditService, now_iso
+
+
+def session_key(token: str):
+    return hmac.digest(settings.get_secret_key().encode(), token.encode(), "sha256").hex()
+
 
 class IdentityService:
     def __init__(self, repo=None):
         self.repo = repo or get_repository()
+        self.audit = AuditService(self.repo)
 
-    def get_principal(self, principal_id: str) -> Optional[Principal]:
+    def get_principal(self, principal_id: str) -> Principal | None:
         data = self.repo.get("principals", principal_id)
-        if not data:
+        if (
+            not data
+            or not data.get("tenant_id")
+            or data.get("principal_id") != principal_id
+            or data.get("disabled")
+            or (data.get("synthetic") and not settings.LARA_DEMO)
+            or data.get("attributes", {}).get("employment_status") != "active"
+            or not data.get("roles")
+            or not set(data["roles"]) <= {r.value for r in RoleEnum}
+        ):
             return None
-        return Principal(
-            principal_id=data["principal_id"],
-            display_name=data.get("display_name", principal_id),
-            roles=data.get("roles", []),
-            attributes=data.get("attributes", {}),
-            tenant_id=data.get("tenant_id", "demo-enterprise")
-        )
+        return Principal.model_validate(data)
 
-    def authenticate_demo_principal(self, principal_id: str, password: Optional[str] = None) -> Session:
-        from backend.app.core.config import settings
-        from backend.app.core.security import verify_password
-
-        p_data = self.repo.get("principals", principal_id)
-        if not p_data:
-            raise AuthenticationError(f"Invalid demo principal: {principal_id}")
-
-        if settings.ENVIRONMENT.lower() in ["production", "prod"] and not settings.GOOGLE_CLOUD_PROJECT:
-            raise AuthenticationError("Demo login is restricted in production environments.")
-
-        # Require a valid password hash for password-based authentication
-        stored_hash = p_data.get("password_hash")
-        if not stored_hash or not isinstance(stored_hash, str) or not stored_hash.strip():
-            raise AuthenticationError(f"Principal '{principal_id}' has no configured password hash (uninitialized credential)")
-
-        supplied_password = password
-        if not supplied_password:
-            if settings.ENVIRONMENT.lower() in ["production", "prod"]:
-                raise AuthenticationError("Password is required for production authentication")
-            supplied_password = settings.DEMO_PASSWORD
-
-        if not verify_password(supplied_password, stored_hash):
-            raise AuthenticationError("Invalid password for principal")
-
-        session_id = f"sess_{uuid.uuid4().hex}"
-        now_dt = datetime.now(timezone.utc)
-        expires_dt = datetime.fromtimestamp(now_dt.timestamp() + settings.SESSION_MAX_AGE_SECONDS, tz=timezone.utc)
-
+    def authenticate_demo_principal(
+        self, principal_id: str, password: str | None = None, *, demo: bool | None = None
+    ) -> Session:
+        data = self.repo.get("principals", principal_id)
+        is_demo = bool(settings.LARA_DEMO and data and data.get("synthetic"))
+        if demo is True and not is_demo:
+            raise AuthenticationError("Demo identity unavailable")
+        if not password and is_demo and demo is not False:
+            password = settings.DEMO_PASSWORD
+        if (
+            not data
+            or not password
+            or not verify_password(password, data.get("password_hash"))
+            or not self.get_principal(principal_id)
+        ):
+            raise AuthenticationError("Invalid credentials or inactive account")
+        now = datetime.now(timezone.utc)
         session = Session(
-            session_id=session_id,
-            principal_id=p_data["principal_id"],
-            tenant_id=p_data.get("tenant_id", "demo-enterprise"),
-            created_at=now_dt.isoformat(),
-            expires_at=expires_dt.isoformat()
+            session_id=f"sess_{secrets.token_urlsafe(32)}",
+            principal_id=principal_id,
+            tenant_id=data["tenant_id"],
+            created_at=now.isoformat(),
+            expires_at=(now + timedelta(seconds=settings.SESSION_MAX_AGE_SECONDS)).isoformat(),
         )
-        self.repo.set("sessions", session_id, session.model_dump())
+        record = session.model_dump(exclude={"session_id"})
+        record["credential_version"] = data.get("credential_version", 1)
+        key = ("sessions", session_key(session.session_id))
+        self.audit.commit(
+            {key: record},
+            {key: None, ("principals", principal_id): data},
+            self.audit.event(
+                "SESSION_CREATED",
+                principal_id,
+                tenant_id=session.tenant_id,
+                action="session.login",
+                details={"demo": is_demo},
+            ),
+        )
         return session
 
     def bootstrap_principal(
         self,
-        principal_id: str,
-        display_name: str,
-        roles: List[str],
-        attributes: Dict[str, Any],
-        password_hash: str,
-        tenant_id: str = "demo-enterprise",
-        force_reset: bool = False,
-        actor: str = "system:bootstrap"
-    ) -> Dict[str, Any]:
-        """Idempotently bootstrap an initial principal record into the repository.
-        Plaintext passwords are never accepted or stored. Only verified password hashes are written.
-        """
-        if not password_hash or not password_hash.startswith("pbkdf2"):
-            raise ValueError("A valid salted password hash (pbkdf2...) is strictly required for principal bootstrap")
-
-        existing = self.repo.get("principals", principal_id)
+        principal_id,
+        display_name,
+        roles,
+        attributes,
+        password_hash,
+        tenant_id="demo-enterprise",
+        force_reset=False,
+        actor="system:bootstrap",
+    ):
+        if not password_hash or not re.fullmatch(
+            r"pbkdf2_sha256\$\d+\$[\da-f]+\$[\da-f]{64}", password_hash
+        ):
+            raise ValueError("A valid salted password hash is required")
+        if not all(
+            re.fullmatch(r"[a-zA-Z0-9._-]{1,80}", value) for value in (tenant_id, principal_id)
+        ):
+            raise ValueError("Invalid tenant or principal ID")
+        if not roles or not set(roles) <= {r.value for r in RoleEnum}:
+            raise ValueError("Choose one or more valid roles")
+        if not all(
+            attributes.get(k) for k in ("clearance", "department", "project", "employment_status")
+        ):
+            raise ValueError("Missing principal attributes")
+        key = ("principals", principal_id)
+        existing = self.repo.get(*key)
+        if existing and existing.get("tenant_id") != tenant_id:
+            raise ConflictError("Principal IDs must be unique across workspaces")
         if existing and not force_reset:
             return {"status": "exists", "principal_id": principal_id, "action": "retained"}
-
-        principal_doc = {
+        principal = {
             "principal_id": principal_id,
             "display_name": display_name,
             "roles": roles,
             "attributes": attributes,
             "tenant_id": tenant_id,
             "password_hash": password_hash,
-            "updated_at": datetime.now(timezone.utc).isoformat()
+            "credential_version": existing.get("credential_version", 1) + 1 if existing else 1,
+            "updated_at": now_iso(),
         }
-        self.repo.set("principals", principal_id, principal_doc)
-
-        # Write audit event for principal bootstrap
-        audit_event = {
-            "event_id": f"evt_{uuid.uuid4().hex[:12]}",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "actor": actor,
-            "action": "principal.bootstrap",
-            "resource": f"principal:{principal_id}",
-            "tenant_id": tenant_id,
-            "roles": roles,
-            "status": "SUCCESS"
+        event = self.audit.event(
+            "PRINCIPAL_PROVISIONED",
+            actor,
+            tenant_id=tenant_id,
+            action="principal.bootstrap",
+            resource_id=principal_id,
+            details={"roles": roles},
+        )
+        self.audit.commit({key: principal}, {key: existing}, event)
+        return {
+            "status": "reset" if existing else "created",
+            "principal_id": principal_id,
+            "action": "written",
         }
-        self.repo.set("audit_events", audit_event["event_id"], audit_event)
 
-        return {"status": "created" if not existing else "reset", "principal_id": principal_id, "action": "written"}
-
-    def validate_session(self, session_id: Optional[str]) -> Principal:
-        if not session_id:
-            raise AuthenticationError("Session cookie missing")
-        sess_data = self.repo.get("sessions", session_id)
-        if not sess_data:
+    def validate_session(self, session_id: str | None) -> Principal:
+        if not session_id or len(session_id) > 160:
+            raise AuthenticationError()
+        sess = self.repo.get("sessions", session_key(session_id))
+        if not sess or sess.get("invalidated") or not sess.get("expires_at"):
             raise AuthenticationError("Invalid or expired session")
+        if datetime.now(timezone.utc) >= datetime.fromisoformat(sess["expires_at"]):
+            raise AuthenticationError("Session expired")
+        p = self.get_principal(sess["principal_id"])
+        if (
+            not p
+            or p.tenant_id != sess.get("tenant_id")
+            or p.credential_version != sess.get("credential_version")
+        ):
+            raise AuthenticationError("Session is no longer valid")
+        p._session_id = session_id
+        return p
 
-        # Check explicit invalidation
-        if sess_data.get("invalidated"):
-            raise AuthenticationError("Session has been logged out")
-
-        # Check server-side expiration
-        expires_at_str = sess_data.get("expires_at")
-        if expires_at_str:
-            expires_at = datetime.fromisoformat(expires_at_str)
-            if datetime.now(timezone.utc) > expires_at:
-                raise AuthenticationError("Session has expired")
-
-        principal = self.get_principal(sess_data["principal_id"])
-        if not principal:
-            raise AuthenticationError("Principal record no longer exists")
-        setattr(principal, "_session_id", session_id)
-        return principal
-
-    def invalidate_session(self, session_id: str) -> None:
-        self.repo.update("sessions", session_id, {"invalidated": True})
+    def invalidate_session(self, session_id: str):
+        key = ("sessions", session_key(session_id))
+        sess = self.repo.get(*key)
+        if sess and not sess.get("invalidated"):
+            self.audit.commit(
+                {key: {**sess, "invalidated": True}},
+                {key: sess},
+                self.audit.event(
+                    "SESSION_REVOKED",
+                    sess["principal_id"],
+                    tenant_id=sess["tenant_id"],
+                    action="session.logout",
+                ),
+            )

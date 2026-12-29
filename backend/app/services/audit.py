@@ -1,32 +1,48 @@
-import uuid
+"""Application events. A change can be committed together with its supporting trace."""
+
+from contextvars import ContextVar
 from datetime import datetime, timezone
-from typing import Optional, Dict, Any, List
+import uuid
+
 from backend.app.domain.models import AuditEvent
 from backend.app.repositories.base import get_repository
+
+request_context: ContextVar[str | None] = ContextVar("request_id", default=None)
+trace_context: ContextVar[str | None] = ContextVar("trace_id", default=None)
+
+
+def now_iso():
+    return datetime.now(timezone.utc).isoformat()
+
 
 class AuditService:
     def __init__(self, repo=None):
         self.repo = repo or get_repository()
 
-    def record_event(
+    def event(
         self,
-        event_type: str,
-        principal_id: Optional[str] = None,
-        task_id: Optional[str] = None,
-        trace_id: Optional[str] = None,
-        action: Optional[str] = None,
-        resource_id: Optional[str] = None,
-        policy_decision: Optional[str] = None,
-        reason_code: Optional[str] = None,
-        details: Optional[Dict[str, Any]] = None,
-        tenant_id: str = "demo-enterprise"
+        event_type,
+        principal_id=None,
+        task_id=None,
+        trace_id=None,
+        action=None,
+        resource_id=None,
+        policy_decision=None,
+        reason_code=None,
+        details=None,
+        tenant_id=None,
+        request_id=None,
     ) -> AuditEvent:
-        event_id = f"evt_{uuid.uuid4().hex}"
-        now = datetime.now(timezone.utc).isoformat()
-        event = AuditEvent(
-            event_id=event_id,
-            timestamp=now,
-            trace_id=trace_id,
+        if not tenant_id:
+            actor = self.repo.get("principals", principal_id) if principal_id else None
+            tenant_id = (actor or {}).get("tenant_id")
+        if not tenant_id:
+            raise ValueError("An audit event requires an explicit tenant")
+        return AuditEvent(
+            event_id=f"evt_{uuid.uuid4().hex}",
+            timestamp=now_iso(),
+            request_id=request_id or request_context.get() or f"req_{uuid.uuid4().hex[:16]}",
+            trace_id=trace_id or trace_context.get() or f"trc_{uuid.uuid4().hex[:16]}",
             task_id=task_id,
             principal_id=principal_id,
             tenant_id=tenant_id,
@@ -35,26 +51,30 @@ class AuditService:
             resource_id=resource_id,
             policy_decision=policy_decision,
             reason_code=reason_code,
-            details=details or {}
+            details=details or {},
         )
-        self.repo.set("audit_events", event_id, event.model_dump())
+
+    def commit(self, changes, expected, *events):
+        writes = dict(changes)
+        for event in events:
+            writes["audit_events", event.event_id] = event.model_dump(mode="json")
+        self.repo.commit(writes, expected)
+
+    def record_event(self, *args, **kwargs) -> AuditEvent:
+        event = self.event(*args, **kwargs)
+        self.commit({}, {}, event)
         return event
 
     def list_events(
-        self,
-        principal_id: Optional[str] = None,
-        task_id: Optional[str] = None,
-        trace_id: Optional[str] = None,
-        tenant_id: str = "demo-enterprise"
-    ) -> List[Dict[str, Any]]:
+        self, principal_id=None, task_id=None, trace_id=None, tenant_id="demo-enterprise"
+    ):
         filters = {"tenant_id": tenant_id}
-        if task_id:
-            filters["task_id"] = task_id
-        if trace_id:
-            filters["trace_id"] = trace_id
-        if principal_id:
-            filters["principal_id"] = principal_id
+        for key, value in (
+            ("task_id", task_id),
+            ("trace_id", trace_id),
+            ("principal_id", principal_id),
+        ):
+            if value:
+                filters[key] = value
         events = self.repo.list("audit_events", filters)
-        # Sort by timestamp descending
-        events.sort(key=lambda x: x.get("timestamp", ""), reverse=True)
-        return events
+        return sorted(events, key=lambda x: x.get("timestamp", ""), reverse=True)

@@ -1,6 +1,12 @@
 from typing import Optional, List, Dict, Any
 from pydantic import BaseModel, Field
-from backend.app.domain.models import Principal, PolicyDecisionEnum, ApprovalDecisionEnum, TaskStatusEnum
+from backend.app.domain.models import (
+    Principal,
+    PolicyDecisionEnum,
+    ApprovalDecisionEnum,
+    TaskStatusEnum,
+)
+
 
 class ErrorDetail(BaseModel):
     code: str
@@ -9,20 +15,29 @@ class ErrorDetail(BaseModel):
     trace_id: Optional[str] = None
     details: Optional[Dict[str, Any]] = None
 
+
 class ErrorResponse(BaseModel):
     error: ErrorDetail
 
+
 from pydantic import BaseModel, Field, AliasChoices
 
+
 class DemoLoginRequest(BaseModel):
-    principal_id: str
-    password: Optional[str] = Field(default=None, validation_alias=AliasChoices("password", "demo_password"))
+    principal_id: str = Field(pattern=r"^[a-zA-Z0-9._-]{1,80}$")
+    password: Optional[str] = Field(
+        default=None, max_length=512, validation_alias=AliasChoices("password", "demo_password")
+    )
+
 
 class PrincipalResponse(BaseModel):
+    tenant_id: str
+    synthetic: bool = False
     principal_id: str
     display_name: str
     roles: List[str]
     attributes: Dict[str, Any]
+
 
 class DemoLoginResponse(BaseModel):
     principal: PrincipalResponse
@@ -33,11 +48,15 @@ class DemoLoginResponse(BaseModel):
     roles: Optional[List[str]] = None
     attributes: Optional[Dict[str, Any]] = None
 
+
 class TaskCreate(BaseModel):
     title: Optional[str] = Field(default=None, max_length=120)
-    prompt: str = Field(validation_alias=AliasChoices("prompt", "task_intent"), min_length=10, max_length=4000)
+    prompt: str = Field(
+        validation_alias=AliasChoices("prompt", "task_intent"), min_length=10, max_length=4000
+    )
     incident_id: Optional[str] = None
     attachment_ids: Optional[List[str]] = Field(default_factory=list, max_length=5)
+
 
 class ToolExecuteRequest(BaseModel):
     tool_id: str
@@ -50,6 +69,7 @@ class TaskAccepted(BaseModel):
     status: str
     trace_id: str
     created_at: str
+
 
 class TaskResponse(BaseModel):
     task_id: str
@@ -69,15 +89,19 @@ class PolicyRequest(BaseModel):
     resource_id: str
     purpose: str
 
+
 class PolicyDecisionResponse(BaseModel):
     decision: PolicyDecisionEnum
     reason_code: str
     policy_id: str
     evaluated_at: str
 
+
 class ApprovalDecisionRequest(BaseModel):
     decision: ApprovalDecisionEnum
-    reason: str = Field(validation_alias=AliasChoices("reason", "rationale"), min_length=8, max_length=500)
+    reason: str = Field(
+        validation_alias=AliasChoices("reason", "rationale"), min_length=8, max_length=500
+    )
 
 
 class ApprovalResponse(BaseModel):
@@ -91,6 +115,7 @@ class ApprovalResponse(BaseModel):
     decided_by: Optional[str] = None
     decided_at: Optional[str] = None
 
+
 class RouteResolveResponse(BaseModel):
     route_id: Optional[str] = None
     task_id: str
@@ -103,9 +128,11 @@ class RouteResolveResponse(BaseModel):
     score_components: Dict[str, float] = Field(default_factory=dict)
     graph_version: int
 
+
 class RoutePreviewRequest(BaseModel):
     intent: str = Field(min_length=3, max_length=500)
     required_capabilities: Optional[List[str]] = None
+
 
 class GraphSummaryResponse(BaseModel):
     node_count: int
@@ -114,6 +141,7 @@ class GraphSummaryResponse(BaseModel):
     version: int
     tenant_id: str
 
+
 class ProposalCreateRequest(BaseModel):
     target_type: str = Field(default="agent_prompt")
     target_id: str = Field(default="agent:research")
@@ -121,6 +149,7 @@ class ProposalCreateRequest(BaseModel):
     failure_summary: str
     change_summary: str
     candidate_content: str
+
 
 class EvolutionProposalResponse(BaseModel):
     proposal_id: str
@@ -143,12 +172,15 @@ class EvolutionProposalResponse(BaseModel):
     rejected_at: Optional[str] = None
     rejection_reason: Optional[str] = None
 
+
 class ProposalRejectRequest(BaseModel):
     reason: Optional[str] = Field(default=None, max_length=500)
+
 
 class RollbackRequest(BaseModel):
     target_id: str
     rollback_to_version: str
+
 
 class SandboxRunRequest(BaseModel):
     language: str
@@ -158,6 +190,7 @@ class SandboxRunRequest(BaseModel):
     flags: Optional[List[str]] = None
     tests: List[Dict[str, str]] = Field(default_factory=list)
     task_id: str
+
 
 class SandboxRunResponse(BaseModel):
     status: str
