@@ -6,6 +6,7 @@ import { Button, Empty, Jump, Loading, Panel } from './components/ui'
 import { canInvestigate, has, useLocation } from './components/navigation'
 import Overview, { Investigations } from './features/Overview'
 
+const Governance=lazy(()=>import('./features/governance/Governance'))
 const Evolution=lazy(()=>import('./features/evolution/Evolution'))
 const Approvals=lazy(()=>import('./features/Approvals'))
 const Agents=lazy(()=>import('./features/Agents'))
@@ -28,6 +29,7 @@ function Workbench(){
   function page() {
     switch(section) {
       case 'workbench': return <Overview/>
+      case 'governance': return <Governance params={params}/>
       case 'evolution': if(has(user,'runtime_admin')) return <Evolution params={params}/>
         break
       case 'approvals': return <Approvals params={params}/>

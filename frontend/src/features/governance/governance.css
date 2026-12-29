@@ -1,0 +1,31 @@
+.governance-grid.columns { grid-template-columns: minmax(0,1.45fr) minmax(315px,1fr) }
+.governance-grid .panel h3 { overflow-wrap: anywhere }
+.governance-grid .panel form input { font-family: var(--mono); font-size: 14px }
+.identity-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(310px,100%),1fr)); gap: var(--gap) }
+.identity-grid>div { padding: 17px; background: var(--soft); border-radius: 16px }
+.identity-grid:has(>:only-child)>div { max-width: 600px }
+.identity-grid .avatar { border: 1px solid #1010140d }
+.policy-rows>div,.availability>div { display: grid; gap: 18px; padding: 15px 0; border-bottom: 1px solid var(--line); align-items: center; font-size: 14px }
+.policy-rows>div { grid-template-columns: 148px 1.2fr 1fr auto }
+.policy-rows>div:last-child,.availability>div:last-child { border-bottom: 0; padding-bottom: 0 }
+.policy-rows small,.policy-rows time,.availability small { display: block; font-size: 12px; margin-top: 4px; color: var(--muted) }
+.policy-rows span,.policy-rows div,.availability div { overflow-wrap: anywhere }
+.policy-rows span:not(.badge) { font-size: 13px; color: var(--muted) }
+.availability { margin-top: 6px }
+.availability>div { grid-template-columns: minmax(0,1fr) 100px 100px }
+.availability button { justify-self: end }
+@media(max-width:1050px) {
+  .governance-grid.columns { grid-template-columns: minmax(0,1fr) }
+  .policy-rows>div { grid-template-columns: 140px 1fr auto; gap: 5px 10px }
+  .policy-rows span:not(.badge) { grid-area: 2/2/3/4 }
+  .policy-rows time { grid-area: 1/3 }
+}
+@media(max-width:650px) {
+  .governance-grid .panel form input { font-size: 16px }
+  .policy-rows>div { grid-template-columns: 1fr auto; gap: 8px }
+  .policy-rows>div>div { grid-area: 2/1/3/3 }
+  .policy-rows span:not(.badge) { grid-area: 3/1/4/3 }
+  .policy-rows time { grid-area: 1/2; max-width: 145px; text-align: right }
+  .availability>div { grid-template-columns: 1fr auto; gap: 7px 12px }
+  .availability button { grid-area: 1/2/3/3 }
+}
