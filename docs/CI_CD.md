@@ -151,6 +151,7 @@ gh workflow run verify-release.yml --ref main -f tag=latest
 ```
 
 - **Check failed** — Inspect the failed job in the summary. Reproduce it locally or rerun a transient failure. Correct source problems on a branch. A failed or skipped platform check blocks signing. If GitHub delayed the PR lookup, rerun **Deliver auto-merged main**. If the final dispatch failed, rerun the failed job in **Portable CI and delivery**.
+- **Version PR blocked** — Inspect the PR’s failed checks. For a confirmed transient failure, rerun those checks first, then rerun the failed job in **Release LARA**. It verifies the original head and waits for the required results. A changed branch or mismatched tree stops the retry.
 - **Promotion failed** — Rerun the failed jobs of the original release workflow to resume an interrupted upload from the same build. A conflicting draft, changed asset or existing tag needs maintainer investigation. Leave published releases intact and use a fresh version for corrections.
 - **Download verification failed** — Check the tag commit, failed URL and hash. Rerun for that exact tag after a transient network failure. Hold deployment if a digest or attestation differs and use the last verified release.
 - **Deployment rollback** — Stop the affected service, retain the database and matching attachments, and restore the previous verified package with its configuration. Confirm storage compatibility and check liveness, readiness and a signed-in workflow before admitting traffic.
