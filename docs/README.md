@@ -4,7 +4,7 @@
 
 | I want to… | Read |
 | --- | --- |
-| Open the workbench or demonstrate a case | [Quickstart](../README.md) |
+| Open the workbench or demonstrate a case | [Quickstart](../README.md) and [offline tour](../PREVIEW.html) |
 | Understand the Information Highways, specialists and human review | [Runtime and governance](RUNTIME.md) |
 | Set up local or hosted AI, choose a store or deploy a container | [Deployment](DEPLOYMENT.md) |
 | Import operational records and create separate accounts | [Workspace setup](WORKSPACES.md) and [input contract](../contracts/workspace.schema.json) |

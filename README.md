@@ -6,6 +6,8 @@ LARA helps an operations team investigate an incident or review an inspection. I
 
 ![LARA overview showing a completed local Gemma inspection and a separate pending review](docs/screens/workbench.png)
 
+Open [PREVIEW.html](PREVIEW.html) from a checkout or extracted release for an offline tour. It includes desktop and mobile screens, both investigation outcomes and the original design assets.
+
 ## Start locally
 
 Use Python 3.12 or newer, or an existing Python 3 installation with `uv` available to provision 3.12. A **source checkout** also needs Node.js 24 and npm. The packaged ZIP includes the compiled workbench. Run commands from the project root. On Windows use `py` in place of `python3`.
