@@ -14,6 +14,7 @@ from backend.app.agents.strategies import OPTIONS
 from backend.app.core.errors import ConflictError, NotFoundError, PolicyDeniedError, ValidationError
 from backend.app.repositories.base import get_repository
 from backend.app.services.audit import AuditService, now_iso
+from backend.app.services.access import project_task
 from backend.app.services.evaluation import evaluate_versions, SUITE_VERSION
 from backend.app.services.policy import PolicyEngine
 from backend.app.services.retrieval import fingerprint
@@ -55,22 +56,30 @@ class EvolutionService:
             raise NotFoundError("Proposal unavailable")
         return proposal
 
+    def _signal_content(self, p, signal):
+        if not signal or signal.get("tenant_id") != p.tenant_id:
+            return "The original signal is unavailable."
+        if signal.get("task_id"):
+            task = self.repo.get("tasks", signal["task_id"])
+            if (
+                not task
+                or task.get("trace_id") != signal.get("trace_id")
+                or project_task(self.repo, p, task).get("redacted")
+            ):
+                return "Operational details restricted to the requesting department."
+        return signal["observed_output"]
+
+    def _view(self, p, proposal):
+        # Task feedback stays with its signal. Check the current reader on every projection,
+        # including the response to a promotion, a rejection or a rollback.
+        signal = self.repo.get("signals", proposal["signal_id"])
+        return {**proposal, "failure_summary": self._signal_content(p, signal)}
+
     def signals(self, p):
         self._guard(p, "propose", "signals")
         rows = self.repo.list("signals", {"tenant_id": p.tenant_id})
         for row in rows:
-            if row.get("task_id"):
-                task = self.repo.get("tasks", row["task_id"])
-                if not task or task["tenant_id"] != p.tenant_id:
-                    raise NotFoundError("Signal trace unavailable")
-                # Feedback is operational content. Administrators only need its category
-                # when they do not have access to the investigation.
-                from backend.app.services.access import can_read_work
-
-                if not can_read_work(p, task):
-                    row["observed_output"] = (
-                        "Operational details restricted to the requesting department."
-                    )
+            row["observed_output"] = self._signal_content(p, row)
             row["suggested_strategy"] = {
                 "MISSING_SOP_REVISION_VALIDATION": "revision_check",
                 "VERIFICATION_REVIEW": "record_index",
@@ -84,13 +93,16 @@ class EvolutionService:
     def list_proposals(self, p):
         self._guard(p, "evaluate", "proposals")
         rows = self.repo.list("evolution_proposals", {"tenant_id": p.tenant_id})
-        return sorted(rows, key=lambda row: row["created_at"], reverse=True)
+        return [
+            self._view(p, row)
+            for row in sorted(rows, key=lambda row: row["created_at"], reverse=True)
+        ]
 
     def get_proposal(self, p, proposal_id):
         self._guard(p, "evaluate", proposal_id)
         proposal = self._get(p, proposal_id)
         active = self.registry.version(p.tenant_id, proposal["target_id"])
-        return {**proposal, "active_version": active["version_id"]}
+        return {**self._view(p, proposal), "active_version": active["version_id"]}
 
     def create_proposal(self, p, signal_id, strategy):
         self._guard(p, "propose", signal_id)
@@ -129,7 +141,6 @@ class EvolutionService:
             "target_id": target,
             "strategy": strategy,
             "trigger_trace_ids": [signal["trace_id"]],
-            "failure_summary": signal["observed_output"],
             "diagnosis": option["diagnosis"],
             "change_summary": option["name"],
             "parent_version": parent["version_id"],
@@ -150,17 +161,18 @@ class EvolutionService:
             self._event(p, proposal, "DIAGNOSED", {"signal_id": signal_id}),
             self._event(p, proposal, "CANDIDATE_CREATED"),
         )
-        return proposal
+        return self._view(p, proposal)
 
     def _save(self, p, prior, fields, kind, *, writes=None, checks=None, details=None):
         key = ("evolution_proposals", prior["proposal_id"])
         proposal = {**prior, **fields}
+        proposal.pop("failure_summary", None)
         self.audit.commit(
             {key: proposal, **(writes or {})},
             {key: prior, **(checks or {})},
             self._event(p, proposal, kind, details),
         )
-        return proposal
+        return self._view(p, proposal)
 
     def _versions(self, p, proposal):
         target = proposal["target_id"]

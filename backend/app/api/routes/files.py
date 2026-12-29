@@ -18,8 +18,8 @@ from backend.app.services.attachments import (
     public_file,
     read_attachment,
 )
-from backend.app.services.access import can_read_work, require_task
-from backend.app.services.policy import PolicyEngine
+from backend.app.services.access import project_task, require_task
+from backend.app.services.policy import PolicyEngine, matches_work
 
 router = APIRouter(prefix="/files", tags=["files"])
 repo = get_repository()
@@ -51,6 +51,7 @@ def upload_file(
         "sha256": sha256(content).hexdigest(),
         "uploaded_by": principal.principal_id,
         "project": principal.attributes["project"],
+        "department": principal.attributes["department"],
         "tenant_id": principal.tenant_id,
         "created_at": now_iso(),
         **inspect(content, mime),
@@ -79,12 +80,14 @@ def download_file(
 ):
     if task_id:
         task = require_task(repo, principal, task_id)
-        if not can_read_work(principal, task) or file_id not in task.get("attachment_ids", []):
+        if project_task(repo, principal, task).get("redacted") or file_id not in task.get(
+            "attachment_ids", []
+        ):
             raise NotFoundError("Attachment unavailable")
         meta = repo.get("files", file_id)
         if (
             not meta
-            or meta.get("tenant_id") != principal.tenant_id
+            or not matches_work(principal, meta)
             or meta.get("uploaded_by") != task["created_by"]
         ):
             raise NotFoundError("Attachment unavailable")

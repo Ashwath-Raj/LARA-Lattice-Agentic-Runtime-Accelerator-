@@ -62,7 +62,9 @@ def project_task(repo, p, task, *, summary=False):
             asset_id=None,
         )
     elif summary:
-        view.update(result=None, route=None, plan=None)
+        view.update(
+            result=None, route=None, plan=None, prompt="", attachments=[], attachment_ids=[]
+        )
     elif task.get("route"):
         policy = PolicyEngine(repo)
         for source in task["route"]["permitted_sources"]:
@@ -84,11 +86,12 @@ def visible_events(repo, p, events):
         own = e.get("principal_id") == p.principal_id
         if task_id:
             if task_id not in tasks:
-                tasks[task_id] = repo.get("tasks", task_id)
+                task = repo.get("tasks", task_id)
+                tasks[task_id] = project_task(repo, p, task) if visible(p, task) else None
             task = tasks[task_id]
-            if not visible(p, task):
+            if not task:
                 continue
-            if not can_read_work(p, task):
+            if task.get("redacted"):
                 e = {
                     **e,
                     "resource_id": None,

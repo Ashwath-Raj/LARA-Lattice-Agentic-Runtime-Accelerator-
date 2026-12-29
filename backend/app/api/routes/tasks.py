@@ -3,7 +3,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 from backend.app.schemas.api import TaskCreate, TaskAccepted, TaskResponse
 from backend.app.services.orchestrator import OrchestratorService
@@ -62,8 +62,12 @@ def rerun(task_id: str, principal: Actor, request_key: RequestKey = None):
     task = orchestrator.expire_if_needed(require_task(repo, principal, task_id))
     if task["status"] not in TERMINAL or task["status"] == "BLOCKED_POLICY":
         raise ConflictError("Finish this investigation or submit a new authorised request")
-    if task["created_by"] != principal.principal_id:
-        raise PolicyDeniedError("Only the initiating identity can start a new attempt")
+    if task["created_by"] != principal.principal_id or project_task(repo, principal, task).get(
+        "redacted"
+    ):
+        raise PolicyDeniedError(
+            "A new attempt requires the initiating identity and current source access"
+        )
     return orchestrator.create_task(
         principal,
         task["prompt"],
@@ -112,6 +116,7 @@ def export_bundle(task_id: str, principal: Actor):
 
 
 class Feedback(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     target: Literal["agent:research", "agent:analysis", "agent:verification"]
     message: str = Field(min_length=10, max_length=800)
 

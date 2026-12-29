@@ -67,6 +67,7 @@ def owned_attachment(repo, principal, file_id):
         or meta.get("tenant_id") != principal.tenant_id
         or meta.get("uploaded_by") != principal.principal_id
         or meta.get("project") != principal.attributes["project"]
+        or meta.get("department") != principal.attributes["department"]
     ):
         raise NotFoundError("Attachment unavailable")
     return meta
