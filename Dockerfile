@@ -9,6 +9,7 @@ FROM python:3.12-slim-bookworm AS runtime
 ARG LARA_ADAPTERS=base
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    ENVIRONMENT=production \
     PORT=8080 \
     LARA_DATA_DIR=/var/lib/lara
 WORKDIR /app

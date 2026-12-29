@@ -19,6 +19,7 @@ prompts/**
 !data/
 data/**
 !data/examples/workspace.json
+!data/examples/inspection-note.md
 !data/fixtures/evolution_cases.json
 !data/fixtures/route_cases.json
 !data/sops/SOP-MNT-014-current.md

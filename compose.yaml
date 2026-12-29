@@ -8,6 +8,8 @@ services:
       - path: .env
         required: false
     environment:
+      # Only this loopback development profile opts in to the demo defaults.
+      ENVIRONMENT: ${ENVIRONMENT:-${APP_ENV:-development}}
       PORT: "8080"
       LARA_DATA_DIR: /var/lib/lara
       # Use the local-ai overlay for a managed inference service.

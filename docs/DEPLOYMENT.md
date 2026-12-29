@@ -14,6 +14,8 @@ The portable unit is one ASGI web process, a record store, a private attachment 
 
 For a local source build use Node.js 24 with npm and Python 3.12+ or Python with `uv`. The ZIP includes browser assets. `python3 run.py --build-only` provisions the backend and prepares the workbench. `--refresh` reinstalls dependencies and rebuilds the UI, which requires Node. Use `py` and `.venv\Scripts\python.exe` on Windows. `run.py` deliberately binds to loopback. It reads `--port` or the shell variable `PORT`, default 8080.
 
+The standalone container image defaults to `ENVIRONMENT=production`. Configure the private workspace and mandatory settings below before starting it. The loopback Compose profiles use `development` unless you supply `ENVIRONMENT`. This keeps the demo sign-in local by default.
+
 The Compose profiles use Compose 2.24+ and publish the workbench on loopback only. `LARA_PORT` changes that host port. `scripts/deploy.sh` and `scripts/deploy.sh --local-ai` start the corresponding profiles detached. To stop, use `docker compose down` with the same `-f` arguments. Preserve volumes if you want to retain investigations and model files.
 
 ## Select the model
