@@ -40,8 +40,8 @@ SCHEMAS = {
 }
 GUIDANCE = {
     "agent:research": "Return references as short evidence keys, e.g. E1, E2. Include report, asset, SOP and history. Set unresolved_questions to [] unless there is an unanswered question about a record. Do not repeat the task.",
-    "agent:analysis": "In references list E1, E2 and all other relevant keys once each. In hypotheses give at most two tentative explanations. For recommendation write ONE short sentence requesting human review. In uncertainty explain in ONE short sentence what the evidence cannot establish. No new numbers. Never issue machinery commands.",
-    "agent:verification": "Check the proposal against the ledger. Hypotheses explicitly marked as tentative are not factual claims. Return PASS only if supported. Use [] for no unsupported claims. Copy only the revision number into procedure_revision.",
+    "agent:analysis": "In references list E1, E2 and all other relevant keys once each. In hypotheses only list possible causes supported by clues, not readings or action requests. Return [] if cause is unknown. For recommendation write ONE short sentence requesting human review. In uncertainty explain in ONE short sentence what the evidence cannot establish. No new numbers. Never issue machinery commands.",
+    "agent:verification": "Check the proposal against the ledger. Hypotheses explicitly marked as tentative are not factual claims. Return PASS only if supported. When supported, unsupported_claims must be an empty JSON array [], with no explanatory strings. Copy only the revision number into procedure_revision.",
 }
 
 
@@ -220,7 +220,17 @@ class Specialists:
         procedure = self.bundle.procedure
         research = self.results["research"]
         analysis = self.results["analysis"]
-        issues = list(review.unsupported_claims)
+        issues = [item.strip() for item in review.unsupported_claims]
+        # Some constrained decoders produce a one-item sentinel instead of [].
+        # Only canonicalise this exact, non-substantive phrase alongside an explicit PASS.
+        if (
+            review.verdict == "PASS"
+            and len(issues) == 1
+            and re.fullmatch(
+                r"\[?no unsupported claims(?: (?:identified|found))?\.?\]?", issues[0], re.I
+            )
+        ):
+            issues = []
         current = (
             procedure["status"] == "CURRENT"
             and review.procedure_revision.strip() == procedure["revision"]
