@@ -20,16 +20,8 @@
   place-items: center;
   width: 54px;
   height: 54px;
-  border-radius: 18px;
-  background: var(--lilac);
-}
-.agent-symbol.analyst {
-  background: var(--cyan-pale);
-  border-radius: 50%;
-}
-.agent-symbol.verifier {
-  background: var(--lime);
-  border-radius: 14px 14px 26px 26px;
+  background: var(--node-fill, var(--lilac));
+  border-radius: var(--node-shape, 15px);
 }
 .agent-card p,
 .grant p,

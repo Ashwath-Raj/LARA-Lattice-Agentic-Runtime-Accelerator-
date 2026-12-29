@@ -4,6 +4,7 @@ import { AuthBoundary, useAuth } from './features/auth/AuthContext'
 import { AppShell } from './components/layout/AppShell'
 import { Button, Empty, Jump, Loading, Panel } from './components/ui'
 import { canInvestigate, has, useLocation } from './components/navigation'
+import { workflowType } from './features/workflows'
 import Overview, { Investigations } from './features/Overview'
 
 const Audit = lazy(() => import('./features/Audit'))
@@ -60,8 +61,11 @@ function Workbench() {
       case 'highways':
         return <Highways params={params} />
       case 'tasks':
-        if (!id) return <Investigations />
-        if (id === 'new' && canInvestigate(user)) return <Intake revision={params.get('revise')} />
+        if (!id) return <Investigations workflowFilter={workflowType(params.get('type'))} />
+        if (id === 'new' && canInvestigate(user))
+          return (
+            <Intake revision={params.get('revise')} initialPurpose={workflowType(params.get('type'))} />
+          )
         if (/^tsk_[a-z0-9-]+$/i.test(id)) {
           return params.get('view') === 'report' ? <CaseReport id={id} /> : <Investigation id={id} />
         }

@@ -1,10 +1,10 @@
+import { purposes } from './workflows'
 import { useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
   FileSearch,
   FileUp,
-  HardHat,
   Paperclip,
   ShieldCheck,
   Sparkles,
@@ -29,20 +29,6 @@ import { useAuth } from './auth/AuthContext'
 import RecordFinder, { reportId } from './RecordFinder'
 import './intake.css'
 
-const purposes: { id: Purpose; name: string; description: string; Icon: typeof FileSearch }[] = [
-  {
-    id: 'incident_investigation',
-    name: 'Incident investigation',
-    description: 'Trace an incident to readings and procedure records.',
-    Icon: FileSearch,
-  },
-  {
-    id: 'inspection_maintenance',
-    name: 'Inspection review',
-    description: 'Turn an inspection report into a maintenance draft.',
-    Icon: HardHat,
-  },
-]
 function starter(r: SourceRecord) {
   const compare =
     'Compare the readings with the asset limits, check the current procedure and review the maintenance history. Explain any uncertainty.'
@@ -69,12 +55,21 @@ function fileWithType(file: File) {
 }
 
 const memoryInstruction = ' Include approved memory from prior cases if available.'
-function RequestEditor({ records, source }: { records: Catalogue; source?: Task }) {
+function RequestEditor({
+  records,
+  source,
+  initialPurpose,
+}: {
+  records: Catalogue
+  source?: Task
+  initialPurpose?: Purpose
+}) {
   const { user } = useAuth()
   const { runtime, refresh } = useWorkspace()
   const allowRequest = has(user, 'operator', 'supervisor')
   const [purpose, choosePurpose] = useState<Purpose>(
     source?.purpose ||
+      initialPurpose ||
       (records.incident_investigation?.length ? 'incident_investigation' : 'inspection_maintenance'),
   )
   const [finding, showFinder] = useState(false)
@@ -486,7 +481,13 @@ function RequestEditor({ records, source }: { records: Catalogue; source?: Task 
     </>
   )
 }
-export default function Intake({ revision }: { revision: string | null }) {
+export default function Intake({
+  revision,
+  initialPurpose,
+}: {
+  revision: string | null
+  initialPurpose?: Purpose
+}) {
   const { user } = useAuth()
   const source = useQuery<Task>(revision ? '/tasks/' + encodeURIComponent(revision) : null)
   const pin = source.data?.inspection_id || source.data?.incident_id
@@ -528,7 +529,7 @@ export default function Intake({ revision }: { revision: string | null }) {
               }
             </QueryView>
           ) : (
-            <RequestEditor records={rows} />
+            <RequestEditor records={rows} initialPurpose={initialPurpose} />
           )
         }
       </QueryView>

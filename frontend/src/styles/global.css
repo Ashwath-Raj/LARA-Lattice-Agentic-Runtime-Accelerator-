@@ -37,16 +37,16 @@ h4 {
   overflow-wrap: anywhere;
 }
 h1 {
-  font-size: clamp(31px, 3.3vw, 44px);
+  font-size: clamp(28px, 2.65vw, 38px);
   line-height: 1.1;
-  font-weight: 780;
-  letter-spacing: -0.054em;
+  font-weight: 745;
+  letter-spacing: -0.045em;
 }
 h2 {
-  font-size: 21px;
+  font-size: 19px;
   line-height: 1.24;
-  font-weight: 730;
-  letter-spacing: -0.037em;
+  font-weight: 700;
+  letter-spacing: -0.031em;
 }
 h3 {
   font-size: 17px;
@@ -189,8 +189,8 @@ select {
   font-size: 14px;
   font-weight: 460;
   line-height: 1.5;
-  border: 1px solid #bbc6b4;
-  border-radius: 12px;
+  border: 1px solid var(--input-line);
+  border-radius: var(--control-radius);
   background: #fff;
   padding: 11px 13px;
 }
@@ -211,7 +211,7 @@ select {
 }
 input::placeholder,
 textarea::placeholder {
-  color: #71786e;
+  color: #657080;
   opacity: 1;
 }
 input:focus-visible,
@@ -362,8 +362,8 @@ details[open] > summary {
 }
 .btn {
   border: 1px solid transparent;
-  border-radius: 100px;
-  padding: 11px 18px;
+  border-radius: var(--control-radius);
+  padding: 10px 16px;
   min-height: 44px;
   text-align: center;
 }
@@ -376,13 +376,13 @@ details[open] > summary {
 }
 .btn.muted {
   background: white;
-  border-color: #c8d2c0;
+  border-color: #c6ced9;
   color: var(--ink);
 }
 .btn.muted:hover:not(:disabled),
 .icon-btn:hover {
   background: var(--soft);
-  border-color: #9da995;
+  border-color: #8e9bab;
 }
 .btn.plain,
 .jump {
@@ -419,7 +419,7 @@ details[open] > summary {
 }
 .btn.large {
   font-size: 16px;
-  padding: 15px 24px;
+  padding: 14px 21px;
 }
 .btn.compact {
   padding: 8px 13px;
@@ -447,6 +447,9 @@ details[open] > summary {
   text-align: left;
   gap: 6px;
 }
+.jump.back {
+  margin-bottom: 9px;
+}
 .jump:hover {
   text-decoration: underline;
 }
@@ -462,13 +465,13 @@ details[open] > summary {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: clamp(22px, 2.2vw, 32px);
+  margin-bottom: clamp(20px, 1.8vw, 26px);
 }
 .page-head > div:first-child {
   flex: 1 1 380px;
 }
 .page-head .lead {
-  margin-top: 9px;
+  margin-top: 7px;
   max-width: 72ch;
   text-wrap: pretty;
 }
@@ -477,6 +480,7 @@ details[open] > summary {
   padding: var(--pad);
   border: 1px solid var(--line);
   border-radius: var(--radius);
+  box-shadow: var(--elevation);
 }
 .panel-head {
   display: flex;
@@ -597,7 +601,7 @@ details[open] > summary {
   grid-template-columns: minmax(85px, 38%) 1fr;
   gap: 10px;
   padding: 10px 0;
-  border-bottom: 1px solid #e8ede4;
+  border-bottom: 1px solid var(--divider);
   align-items: baseline;
 }
 .key-values > div:first-child {
@@ -625,8 +629,9 @@ details[open] > summary {
 }
 .clipboard button {
   color: var(--muted);
-  padding: 3px;
-  border-radius: 4px;
+  min-height: 28px;
+  min-width: 28px;
+  border-radius: 6px;
   display: inline-grid;
   place-items: center;
 }
@@ -657,10 +662,10 @@ details[open] > summary {
 .segments {
   display: flex;
   gap: 4px;
-  background: #e8eede;
+  background: #e7ebf0;
   padding: 4px;
   align-items: stretch;
-  border-radius: 15px;
+  border-radius: 12px;
   flex-wrap: wrap;
   width: fit-content;
   max-width: 100%;
@@ -668,9 +673,9 @@ details[open] > summary {
 .segments button {
   white-space: normal;
   padding: 8px 14px;
-  border-radius: 12px;
+  border-radius: 8px;
   font-size: 13px;
-  color: #495543;
+  color: var(--muted);
   font-weight: 600;
   min-height: 35px;
   display: inline-flex;
@@ -682,9 +687,9 @@ details[open] > summary {
   background: #ffffff78;
 }
 .segments button[aria-pressed='true'] {
-  color: var(--ink);
+  color: var(--blue-dark);
   background: white;
-  box-shadow: 0 1px 3px #10101415;
+  box-shadow: 0 1px 4px #10101420;
 }
 @media (max-width: 1040px) {
   .columns {
@@ -711,8 +716,10 @@ details[open] > summary {
     border-radius: 12px;
   }
   .segments button {
+    flex: 1 1 auto;
+    min-height: 40px;
     font-size: 13px;
-    padding-inline: 11px;
+    padding-inline: 10px;
   }
   input,
   select,
@@ -721,6 +728,30 @@ details[open] > summary {
   }
   .key-values dd {
     font-size: 13px;
+  }
+}
+@media (pointer: coarse) {
+  .btn.compact,
+  .icon-btn,
+  .jump,
+  .segments button {
+    min-height: 44px;
+  }
+  .icon-btn {
+    min-width: 44px;
+  }
+}
+@media (forced-colors: active) {
+  .segments button[aria-pressed='true'],
+  .navigation a[aria-current],
+  .graph-node[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+  .btn,
+  .badge,
+  .segments {
+    border: 1px solid ButtonText;
   }
 }
 @media (prefers-reduced-motion: reduce) {

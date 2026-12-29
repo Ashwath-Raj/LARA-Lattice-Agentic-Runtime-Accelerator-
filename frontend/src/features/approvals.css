@@ -39,7 +39,7 @@
   background: var(--soft);
 }
 .approval-items a[aria-current] {
-  background: #f4f3ff;
+  background: var(--blue-pale);
   border-color: var(--blue);
   box-shadow: inset 0 0 0 1px var(--blue);
 }
@@ -73,9 +73,9 @@
 }
 .decision-box {
   padding: 20px;
-  background: #fff4ec;
+  background: var(--decision-bg);
   border-radius: 16px;
-  border: 1px solid #ffceb5;
+  border: 1px solid var(--decision-line);
 }
 @media (max-width: 1000px) {
   .approval-layout {

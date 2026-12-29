@@ -1,10 +1,13 @@
+import { specialistIcon } from '../components/specialists'
 import { useState } from 'react'
 import {
   Activity,
+  History,
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
+  X,
   ArrowRight,
   BookOpenCheck,
-  ChartNoAxesCombined,
-  CheckCheck,
   ChevronRight,
   CircleCheckBig,
   ClipboardList,
@@ -14,54 +17,67 @@ import {
   LockKeyhole,
   Plus,
   Search,
-  type LucideIcon,
 } from 'lucide-react'
-import type { Highway, Task } from '../api/domain'
+import type { Highway, Task, Purpose } from '../api/domain'
 import { useQuery } from '../api/runtime'
 import { useAuth } from './auth/AuthContext'
 import { useWorkspace } from '../components/layout/AppShell'
-import { Empty, Jump, Meta, PageTitle, Panel, QueryView, Status, when } from '../components/ui'
+import { Empty, Jump, Meta, PageTitle, Panel, QueryView, Status, when, Segments } from '../components/ui'
 import {
   Link,
   approvalLink,
   auditLink,
   canInvestigate,
+  go,
   has,
   isRunning,
   label,
   routeLink,
   taskLink,
 } from '../components/navigation'
+import { purposes } from './workflows'
 import './overview.css'
 
-const icons: Record<string, LucideIcon> = {
-  'agent:research': Search,
-  'agent:analysis': ChartNoAxesCombined,
-  'agent:verification': CheckCheck,
-}
 export function RouteStrip({ route }: { route: Highway }) {
   const nodes = route.selected_path
     .map((id) => route.nodes.find((node) => node.node_id === id))
-    .filter((n) => n && ['agent', 'workflow'].includes(n.type))
+    .filter((node) => node !== undefined)
+    .filter((node) => node.type === 'agent' || node.type === 'workflow')
   if (!nodes.length)
     return <p className="muted-text small">This request has no authorised agent path.</p>
   return (
-    <div className="route-strip" aria-label="Selected delegation path">
+    <ol className="route-strip" aria-label="Selected delegation path">
       {nodes.map((node, i) => {
-        const Icon = icons[node!.node_id] || ClipboardList
+        const specialist = specialistIcon(node.node_id)
+        const Icon = specialist ?? ClipboardList
         const linked = route.edges.some(
-          (e) => e.selected && e.source === nodes[i - 1]?.node_id && e.target === node!.node_id,
+          (edge) =>
+            edge.selected && edge.source === nodes[i - 1]?.node_id && edge.target === node.node_id,
         )
+        const stage =
+          specialist &&
+          route.selected_paths.find(
+            (p) => p.path.at(-1) === node.node_id && 'agent:' + p.capability === node.node_id,
+          )
+        const name = node.type === 'workflow' ? 'Request' : label(node.node_id)
         return (
-          <div key={node!.node_id} className={linked ? 'connected' : ''}>
-            <div className={'node-icon ' + node!.type}>
-              <Icon size={24} />
-            </div>
-            <strong>{node!.type === 'workflow' ? 'Request' : label(node!.node_id)}</strong>
-          </div>
+          <li key={node.node_id} className={linked ? 'connected' : ''}>
+            <Link
+              aria-label={stage ? 'Trace ' + name + ' on the route map' : 'Open route map for ' + name}
+              href={
+                routeLink(route.task_id) +
+                (stage ? '&stage=' + encodeURIComponent(stage.capability) : '')
+              }
+            >
+              <span className={'node-icon ' + node.type} data-node={node.node_id}>
+                <Icon size={23} />
+              </span>
+              <strong>{name}</strong>
+            </Link>
+          </li>
         )
       })}
-    </div>
+    </ol>
   )
 }
 export function StartLink() {
@@ -72,9 +88,46 @@ export function StartLink() {
     </Link>
   )
 }
-export function TaskRows({ rows }: { rows: Task[] }) {
+type Workflow = 'all' | Purpose
+function WorkflowPicker({
+  rows,
+  value,
+  onChange,
+}: {
+  rows: Task[]
+  value: Workflow
+  onChange: (value: Workflow) => void
+}) {
+  const option = (text: string, purpose: Workflow) => (
+    <>
+      {text}
+      <span className="workflow-count">
+        {purpose === 'all' ? rows.length : rows.filter((row) => row.purpose === purpose).length}
+      </span>
+    </>
+  )
+  return (
+    <Segments<Workflow>
+      name="Investigation type"
+      value={value}
+      onChange={onChange}
+      items={[
+        ['all', option('All', 'all')],
+        ['incident_investigation', option('Incidents', 'incident_investigation')],
+        ['inspection_maintenance', option('Inspections', 'inspection_maintenance')],
+      ]}
+    />
+  )
+}
+
+function TaskRows({ rows }: { rows: Task[] }) {
   return (
     <div className="task-rows">
+      <div aria-hidden="true" className="task-labels">
+        <span>Investigation</span>
+        <span>Status</span>
+        <span>Updated</span>
+      </div>
       {rows.map((task) => {
         const Icon = task.redacted
           ? LockKeyhole
@@ -117,7 +170,10 @@ function Latest({ row }: { row: Task }) {
       {(task) => (
         <div className="case-feature">
           <div className="row between">
-            <span className="caps">Latest investigation</span>
+            <span className="latest-label">
+              <History size={16} />
+              Latest investigation
+            </span>
             <Status value={task.status} />
           </div>
           <div className="stack-xs">
@@ -128,7 +184,7 @@ function Latest({ row }: { row: Task }) {
               {[
                 task.asset_id,
                 task.incident_id || task.inspection_id,
-                task.owner_name,
+                'Attempt ' + task.attempt,
                 when(task.updated_at),
               ]
                 .filter(Boolean)
@@ -170,7 +226,10 @@ function FirstRun() {
   return (
     <div className="first-run">
       <div className="stack-sm">
-        <span className="caps">Getting started</span>
+        <span className="latest-label">
+          <FileSearch size={16} />
+          Getting started
+        </span>
         <h2>{canInvestigate(user) ? 'Follow the evidence' : 'Review runtime activity'}</h2>
         <p>
           {canInvestigate(user)
@@ -249,6 +308,57 @@ function Summary() {
     </div>
   )
 }
+function queueLink(workflow: Workflow) {
+  return '/app/tasks' + (workflow === 'all' ? '' : '?type=' + workflow)
+}
+
+function WorkflowShortcuts() {
+  return (
+    <Panel title="Choose a workflow">
+      <div className="split">
+        {purposes.map(({ id, name, description, Icon }) => (
+          <Link key={id} className="workflow-link" href={'/app/tasks/new?type=' + id}>
+            <span className={'case-icon ' + id}>
+              <Icon size={20} />
+            </span>
+            <span>
+              <strong>{name}</strong>
+              <small>{description}</small>
+            </span>
+            <ChevronRight size={18} />
+          </Link>
+        ))}
+      </div>
+    </Panel>
+  )
+}
+
+function Recent({ rows }: { rows: Task[] }) {
+  const [workflow, choose] = useState<Workflow>('all')
+  const matching = workflow === 'all' ? rows : rows.filter((row) => row.purpose === workflow)
+  return (
+    <Panel
+      className="queue-panel"
+      title="Recent investigations"
+      action={<Jump href={queueLink(workflow)}>View all</Jump>}
+    >
+      {rows.length > 0 && <WorkflowPicker rows={rows} value={workflow} onChange={choose} />}
+      {matching.length ? (
+        <TaskRows rows={matching.slice(0, 5)} />
+      ) : (
+        <Empty
+          icon={FolderOpen}
+          title={rows.length ? 'No matching investigations' : 'No investigations yet'}
+        >
+          {rows.length
+            ? 'Choose another investigation type to see recent activity.'
+            : 'Requests visible to you will appear here.'}
+        </Empty>
+      )}
+    </Panel>
+  )
+}
+
 export default function Overview() {
   const { user } = useAuth()
   const { tasks } = useWorkspace()
@@ -281,42 +391,64 @@ export default function Overview() {
           </Panel>
           <Summary />
         </div>
-        <Panel
-          title="Recent investigations"
-          action={<Jump href="/app/tasks">View all</Jump>}
-          className="queue-panel"
-        >
-          <QueryView query={tasks}>
-            {(rows) =>
-              rows.length ? (
-                <TaskRows rows={rows.slice(0, 5)} />
-              ) : (
-                <Empty icon={FolderOpen} title="No investigations yet">
-                  New requests you have access to will appear here.
-                </Empty>
-              )
-            }
-          </QueryView>
-        </Panel>
+        <QueryView query={tasks}>
+          {(rows) =>
+            !rows.length && canInvestigate(user) ? <WorkflowShortcuts /> : <Recent rows={rows} />
+          }
+        </QueryView>
       </div>
     </>
   )
 }
 
-export function Investigations() {
+export function Investigations({ workflowFilter }: { workflowFilter?: Purpose }) {
+  const type = workflowFilter ?? 'all'
+  function setType(value: Workflow) {
+    go(queueLink(value), true)
+  }
+  const [oldest, setOldest] = useState(false)
   const { user } = useAuth()
   const { tasks } = useWorkspace()
   const [query, search] = useState('')
   const [filter, setFilter] = useState('all')
   const [limit, show] = useState(20)
+  const filtered = !!query || filter !== 'all' || type !== 'all'
+  function clearFilters() {
+    search('')
+    setFilter('all')
+    setType('all')
+    show(20)
+  }
   return (
     <>
       <PageTitle
         title="Investigations"
-        description="Find a request by title, asset, incident, owner or trace."
+        description="Search by title, asset, record, owner or trace."
         actions={canInvestigate(user) && <StartLink />}
       />
       <Panel className="queue-panel">
+        <div className="queue-heading">
+          <WorkflowPicker
+            rows={tasks.data ?? []}
+            value={type}
+            onChange={(value) => {
+              setType(value)
+              show(20)
+            }}
+          />
+          <button
+            className="btn muted compact"
+            type="button"
+            onClick={() => {
+              setOldest(!oldest)
+              show(20)
+            }}
+            aria-label={oldest ? 'Oldest first. Show newest first' : 'Newest first. Show oldest first'}
+          >
+            {oldest ? <ArrowUpNarrowWide size={16} /> : <ArrowDownWideNarrow size={16} />}
+            {oldest ? 'Oldest first' : 'Newest first'}
+          </button>
+        </div>
         <div className="queue-tools">
           <label>
             <Search size={18} />
@@ -352,32 +484,52 @@ export function Investigations() {
         </div>
         <QueryView query={tasks}>
           {(rows) => {
-            const matching = rows.filter(
-              (t) =>
-                (filter === 'all' || filter === t.status || (filter === 'running' && isRunning(t))) &&
-                [
-                  t.title,
-                  t.asset_id,
-                  t.incident_id,
-                  t.inspection_id,
-                  t.owner_name,
-                  t.task_id,
-                  t.trace_id,
-                ]
-                  .join(' ')
-                  .toLowerCase()
-                  .includes(query.trim().toLowerCase()),
-            )
+            const matching = rows
+              .filter(
+                (t) =>
+                  (type === 'all' || type === t.purpose) &&
+                  (filter === 'all' || filter === t.status || (filter === 'running' && isRunning(t))) &&
+                  [
+                    t.title,
+                    t.asset_id,
+                    t.incident_id,
+                    t.inspection_id,
+                    t.owner_name,
+                    t.task_id,
+                    t.trace_id,
+                  ]
+                    .join(' ')
+                    .toLowerCase()
+                    .includes(query.trim().toLowerCase()),
+              )
+              .sort((a, b) => (oldest ? 1 : -1) * (Date.parse(a.updated_at) - Date.parse(b.updated_at)))
+            const clear = filtered ? (
+              <button type="button" className="btn plain compact" onClick={clearFilters}>
+                <X size={15} />
+                Clear filters
+              </button>
+            ) : undefined
             if (!matching.length)
               return (
-                <Empty icon={FolderOpen} title={rows.length ? 'No matches' : 'No investigations yet'}>
+                <Empty
+                  icon={FolderOpen}
+                  action={clear}
+                  title={rows.length ? 'No matches' : 'No investigations yet'}
+                >
                   {rows.length
-                    ? 'Try a different search or status.'
+                    ? 'Try another search, investigation type or status.'
                     : 'This workspace has no requests visible to your identity.'}
                 </Empty>
               )
             return (
               <>
+                <div className="row between queue-result">
+                  <span className="small-note" role="status">
+                    Showing {Math.min(limit, matching.length)} of {matching.length}{' '}
+                    {matching.length === 1 ? 'investigation' : 'investigations'}
+                  </span>
+                  {clear}
+                </div>
                 <TaskRows rows={matching.slice(0, limit)} />
                 {limit < matching.length && (
                   <button className="btn muted compact" onClick={() => show(limit + 20)}>

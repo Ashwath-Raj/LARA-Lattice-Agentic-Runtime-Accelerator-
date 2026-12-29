@@ -67,7 +67,7 @@ The [image overlay](../compose.image.yaml) uses the loaded image and the same lo
 
 ## Promote a checked build
 
-1. Keep the version in `frontend/package.json` aligned with the runtime version and generated API contracts. Include `docs/releases/<version>.md` in the same PR. See the [2.0.0 notes](releases/2.0.0.md).
+1. Keep the version in `frontend/package.json` aligned with the runtime version and generated API contracts. Include `docs/releases/<version>.md` in the same PR. See the [2.1.0 notes](releases/2.1.0.md).
 2. After merge, open the successful `main` delivery run. Copy the numeric run ID from its summary or URL. The run ID differs from the short run number.
 3. In **Actions → Prepare release draft → Run workflow**, select `main` and enter that ID. The [draft workflow](../.github/workflows/prepare-release.yml) checks the source repository, workflow, branch, commit, completion status, both digests and attestations. It refuses an existing tag or release for that version.
 4. Review the draft target, release notes and all three assets against the [checklist](../checklists/RELEASE_AND_DEMO.md). Publishing is a separate maintainer action. An existing draft stays tied to its selected commit even when `main` moves.

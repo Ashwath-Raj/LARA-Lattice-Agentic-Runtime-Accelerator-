@@ -25,6 +25,19 @@ import {
 import { label } from '../components/navigation'
 import './evidence.css'
 
+// Both marks share a zero-based scale. Signed measurements stay numeric.
+function Comparison({ value, threshold, above }: { value: number; threshold: number; above: boolean }) {
+  const extent = Math.max(value, threshold)
+  if (!Number.isFinite(extent) || value < 0 || threshold < 0 || extent === 0) return null
+  const position = (n: number) => (n / extent) * 90 + '%'
+  return (
+    <div className="comparison" data-above={above} aria-hidden="true">
+      <span style={{ width: position(value) }} />
+      <i style={{ left: position(threshold) }} />
+    </div>
+  )
+}
+
 export function ReadingGrid({ rows }: { rows: Observation[] }) {
   return (
     <div className="reading-grid">
@@ -33,26 +46,31 @@ export function ReadingGrid({ rows }: { rows: Observation[] }) {
         const diff = row.delta ?? Number((row.value - row.threshold).toFixed(6))
         return (
           <article className="reading" key={row.metric + i}>
-            <h4>{label(row.metric).replace('rms', 'RMS')}</h4>
-            <div className="reading-value">
-              {row.value} <span>{unit}</span>
+            <div className="row between">
+              <h4>{label(row.metric).replace('rms', 'RMS')}</h4>
+              <time dateTime={row.observed_at} title={when(row.observed_at)}>
+                {when(row.observed_at, true)}
+              </time>
             </div>
+            <div className="row between reading-stats">
+              <div className="reading-value">
+                {row.value} <span>{unit}</span>
+              </div>
+              <Badge
+                tone={row.above_threshold ? 'attention' : 'success'}
+                icon={row.above_threshold ? ArrowUpRight : Check}
+              >
+                {diff === 0
+                  ? 'At threshold'
+                  : Math.abs(diff) + ' ' + unit + (diff > 0 ? ' above' : ' below')}
+              </Badge>
+            </div>
+            <Comparison value={row.value} threshold={row.threshold} above={row.above_threshold} />
             <div className="reading-threshold">
               Review threshold{' '}
               <strong>
                 {row.threshold} {unit}
               </strong>
-            </div>
-            <div className="row between">
-              <Badge
-                tone={row.above_threshold ? 'attention' : 'success'}
-                icon={row.above_threshold ? ArrowUpRight : Check}
-              >
-                {Math.abs(diff)} {unit} {diff > 0 ? 'above' : diff < 0 ? 'below' : 'from threshold'}
-              </Badge>
-              <time dateTime={row.observed_at} title={when(row.observed_at)}>
-                {when(row.observed_at, true)}
-              </time>
             </div>
           </article>
         )
