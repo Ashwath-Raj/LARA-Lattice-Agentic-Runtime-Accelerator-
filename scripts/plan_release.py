@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from functools import cache
 from pathlib import Path
 
@@ -132,7 +133,7 @@ def plan(root: Path, head: str, verify_only: bool) -> dict:
     return outputs
 
 
-def delivery(revision: str, requested: str = "") -> str:
+def delivery(revision: str, requested: str = "", *, wait: bool = False) -> str:
     """A successful workflow on another branch, including the PR, cannot sign a release."""
     if not requested:
         data = api(
@@ -145,7 +146,13 @@ def delivery(revision: str, requested: str = "") -> str:
         requested = str(max(runs, key=lambda run: run["run_number"])["id"])
     if not re.fullmatch(r"[1-9][0-9]*", requested):
         raise ValueError("Invalid delivery run ID")
-    run = api(f"actions/runs/{requested}")
+    # The dispatch is the final job of this build. Never publish while GitHub
+    # is still recording its result, even if all three artifacts are available.
+    for attempt in range(21):
+        run = api(f"actions/runs/{requested}")
+        if not wait or run["status"] != "in_progress" or attempt == 20:
+            break
+        time.sleep(3)
     if (
         run["path"] != ".github/workflows/portable-build.yml"
         or run["head_repository"]["full_name"] != os.environ["GITHUB_REPOSITORY"]
@@ -166,7 +173,7 @@ def main():
     if api("git/ref/heads/main")["object"]["sha"] != head:
         print("A newer protected commit superseded this build.")
         return
-    run = delivery(head, os.environ.get("BUILD_RUN", ""))
+    run = delivery(head, os.environ.get("BUILD_RUN", ""), wait=True)
     result = plan(Path.cwd(), head, os.environ["VERIFY_ONLY"] == "true")
     if revision := result.get("revision"):
         result["run_id"] = run if revision == head else delivery(revision)

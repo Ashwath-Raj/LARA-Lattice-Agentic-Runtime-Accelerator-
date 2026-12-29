@@ -1,10 +1,6 @@
 name: Release LARA
 
 "on":
-  workflow_run:
-    workflows: [Portable CI and delivery]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       run_id:
@@ -27,13 +23,7 @@ concurrency:
 jobs:
   plan:
     name: Identify merged PRs and the exact protected build
-    if: >-
-      github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' ||
-       (github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.head_repository.id == github.event.repository.id &&
-        github.event.workflow_run.head_sha == github.sha &&
-        (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')))
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     permissions:
@@ -58,8 +48,8 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_RUN: ${{ github.event.workflow_run.id || inputs.run_id }}
-          VERIFY_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.verify_only }}
+          BUILD_RUN: ${{ inputs.run_id }}
+          VERIFY_ONLY: ${{ inputs.verify_only }}
         run: python3 -m scripts.plan_release
       - name: Pass the exact release metadata to the version job
         if: steps.plan.outputs.next
@@ -124,7 +114,7 @@ jobs:
   publish:
     name: Publish the checked files and mark the stable release Latest
     needs: [plan, verify]
-    if: needs.plan.outputs.revision && (github.event_name == 'workflow_run' || !inputs.verify_only)
+    if: needs.plan.outputs.revision && !inputs.verify_only
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
