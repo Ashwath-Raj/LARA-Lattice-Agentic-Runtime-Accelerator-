@@ -63,4 +63,6 @@ GitHub creates a merge commit and preserves the original commit IDs. See [mergin
 
 The [CI workflow](.github/workflows/portable-build.yml) tests the proposed merge and reports **LARA quality gate**. Windows, macOS and Linux install one ZIP. Linux also exercises Chrome, keyboard navigation, accessibility, PostgreSQL and the exported Docker image. See [local reproduction](docs/CI_CD.md#reproduce-the-checks).
 
-Treat PR artifacts as untrusted. After merging, use [delivery and release](docs/CI_CD.md#promote-a-checked-build) to verify the signed main build and rehearse promotion. Review the [release checklist](checklists/RELEASE_AND_DEMO.md) before publishing. Confirm the public download check passes afterward.
+Every merged PR starts a [stable release](docs/CI_CD.md#promote-a-checked-build). Use `feat:` for a new feature, `fix:` for a fix and `feat!:` or a `BREAKING CHANGE:` footer for an incompatible change. Other changes default to a patch. A maintainer can choose one of `semver:major`, `semver:minor` or `semver:patch` before merging.
+
+The release PR updates the version files, notes and README links. Leave those edits to the workflow. Treat PR artifacts as untrusted. Before deployment, confirm that public download verification passed and review the [release checklist](checklists/RELEASE_AND_DEMO.md).
