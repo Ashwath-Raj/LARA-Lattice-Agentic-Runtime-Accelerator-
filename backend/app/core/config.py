@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     )
 
     PROJECT_NAME: str = "LARA Runtime"
-    VERSION: str = "2.1.2"
+    VERSION: str = "2.1.3"
     ENVIRONMENT: Literal["development", "test", "production", "prod"] = Field(
         default="development", validation_alias=AliasChoices("ENVIRONMENT", "APP_ENV")
     )
