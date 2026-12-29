@@ -200,14 +200,14 @@ jobs:
           ZIP_DIGEST: ${{ needs.workbench.outputs.digest }}
         run: |
           set -euo pipefail
-          options=()
+          options=(--revision "$GITHUB_SHA" --sha256 "$ZIP_DIGEST")
           if [[ "$RUNNER_OS" == Linux ]]; then
             export CHROME_BIN
             CHROME_BIN=$(command -v google-chrome)
             options+=(--browser)
           fi
           python -m scripts.smoke_portable "$RUNNER_TEMP/portable/LARA-portable.zip" \
-            --revision "$GITHUB_SHA" --sha256 "$ZIP_DIGEST" "${options[@]}"
+            "${options[@]}"
       - name: Keep a screenshot if the synthetic browser journey fails
         if: failure() && runner.os == 'Linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
