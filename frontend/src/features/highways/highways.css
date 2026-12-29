@@ -109,11 +109,11 @@
   border: 0;
   border-radius: 8px;
   overflow: hidden;
-  background: #e6ece0;
+  background: var(--divider);
   accent-color: var(--blue);
 }
 .score-bars progress::-webkit-progress-bar {
-  background: #e6ece0;
+  background: var(--divider);
 }
 .score-bars progress::-webkit-progress-value {
   background: var(--blue);

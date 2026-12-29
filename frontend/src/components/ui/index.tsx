@@ -51,7 +51,7 @@ export function Brand() {
   return (
     <div className="brand">
       <img src="/lara.svg" width="40" height="40" alt="" />
-      LARA
+      <span>LARA</span>
     </div>
   )
 }

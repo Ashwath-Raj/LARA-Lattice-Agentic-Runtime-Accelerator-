@@ -149,8 +149,8 @@
   border: 1px solid var(--line);
 }
 .review-summary.waiting {
-  background: #ffebdf;
-  border-color: #ffcfb8;
+  background: var(--decision-bg);
+  border-color: var(--decision-line);
 }
 .review-summary > span {
   background: var(--lime);
@@ -172,7 +172,7 @@
   display: block;
   margin-top: 2px;
   font-size: 12px;
-  color: #5c504b;
+  color: var(--muted);
 }
 .review-summary > svg {
   margin-left: auto;
@@ -191,7 +191,7 @@
   text-decoration: none;
   color: var(--ink);
   padding: 17px 0;
-  border-bottom: 1px solid #e5eae0;
+  border-bottom: 1px solid var(--divider);
 }
 .task-item:last-child {
   border-bottom: 0;

@@ -170,7 +170,7 @@
   padding: 13px 0;
   align-items: center;
   gap: 10px;
-  border-bottom: 1px solid #e3e8de;
+  border-bottom: 1px solid var(--divider);
 }
 .edge-list > div:last-child {
   border: 0;

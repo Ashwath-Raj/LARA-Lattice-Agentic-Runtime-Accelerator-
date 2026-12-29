@@ -49,7 +49,7 @@
   font-variant-numeric: tabular-nums;
 }
 .uncertainty {
-  background: #f6f4ff;
+  background: var(--blue-pale);
   padding: 16px;
   border-radius: 14px;
   font-size: 14px;
@@ -91,10 +91,10 @@
   align-items: center;
 }
 .checks svg {
-  color: #088c50;
+  color: #087747;
 }
 .checks .flag {
-  color: #b74f1f;
+  color: #a43d12;
 }
 .ledger > details {
   border-bottom: 1px solid var(--line);

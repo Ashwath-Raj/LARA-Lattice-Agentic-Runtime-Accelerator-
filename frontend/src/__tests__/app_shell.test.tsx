@@ -24,3 +24,27 @@ describe('Workbench shell', () => {
     expect(screen.queryByText('Start investigation')).not.toBeInTheDocument()
   })
 })
+
+it('remembers compact navigation without removing named links or affecting the mobile menu', async () => {
+  runtime()
+  const app = render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Collapse navigation' }))
+  expect(screen.getByRole('button', { name: 'Expand navigation' })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  )
+  expect(screen.getByRole('link', { name: 'Information Highways' })).toBeInTheDocument()
+  app.unmount()
+  render(<App />)
+  const expand = await screen.findByRole('button', { name: 'Expand navigation' })
+  fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }))
+  const drawer = screen.getByRole('dialog', { name: 'Menu' })
+  expect(within(drawer).getByRole('link', { name: 'Audit Trail' })).toHaveTextContent('Audit Trail')
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Close' }))
+  fireEvent.click(expand)
+  expect(screen.getByRole('button', { name: 'Collapse navigation' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  )
+  localStorage.removeItem('lara:compact-navigation')
+})

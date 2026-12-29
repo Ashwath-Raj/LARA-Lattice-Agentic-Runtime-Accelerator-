@@ -117,7 +117,7 @@
   padding: 18px;
   border-radius: 15px;
   margin-bottom: 17px;
-  background: #f8faf7;
+  background: var(--soft);
   align-items: start;
 }
 .event-details .key-values > div {

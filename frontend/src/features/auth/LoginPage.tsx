@@ -71,7 +71,7 @@ function Credentials({ options, onSuccess, current }: LoginProps & { options: Op
           <p className="muted-text">
             {usePassword
               ? 'Use your provisioned workbench account.'
-              : 'Each role has its own permissions and view of the same system.'}
+              : 'Choose a role to explore its records and permissions.'}
           </p>
         </div>
       )}
@@ -189,13 +189,10 @@ export function LoginPage({ expired, onSuccess }: LoginProps & { expired: boolea
         <section className="login-intro">
           <img className="login-art" src="/lattice.svg" width="720" height="332" alt="" />
           <h1>
-            Enterprise <br />
-            workbench<span>.</span>
+            Investigation <br />
+            workbench
           </h1>
-          <p>
-            Trace an incident from the first report to a verified, supervisor-reviewed maintenance
-            request.
-          </p>
+          <p>Trace an incident or inspection from the first reading to a supervisor’s decision.</p>
         </section>
         <section className="login-panel">
           {expired && <Notice tone="attention">Your session has ended. Sign in to continue.</Notice>}

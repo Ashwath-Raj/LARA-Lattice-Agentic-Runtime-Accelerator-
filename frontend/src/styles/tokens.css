@@ -1,14 +1,18 @@
 :root {
   color-scheme: light;
+  /* Bright Lattice accents stay saturated on the parts that carry meaning. */
   --canvas: #f5ffe8;
-  --ink: #101014;
-  --muted: #566052;
-  --line: #d8e0ce;
-  --soft: #f5f7f2;
+  --surface: #f6f8f6;
+  --ink: #141623;
+  --muted: #555f6e;
+  --line: #dce2e5;
+  --divider: #e8ecef;
+  --input-line: #a7b1be;
+  --soft: #f3f5f8;
   --white: #fff;
   --blue: #4b43f5;
-  --blue-dark: #342bcc;
-  --blue-pale: #efefff;
+  --blue-dark: #3831c7;
+  --blue-pale: #eeefff;
   --cyan: #00b9e8;
   --cyan-pale: #daf6ff;
   --magenta: #ec00d4;
@@ -18,31 +22,44 @@
   --violet: #8b4dfa;
   --lime: #e4ff88;
   --danger: #ad252b;
-  --radius: 20px;
-  --pad: clamp(18px, 2vw, 28px);
-  --gap: 20px;
-  --rail: 244px;
+  --decision-bg: #fff2e8;
+  --decision-line: #ffc6a4;
+  --map-surface: #f6f8fc;
+  --map-grid: radial-gradient(#cbd3e1 0.85px, transparent 0.95px);
+  --radius: 17px;
+  --control-radius: 10px;
+  --elevation: 0 2px 4px #14223c04, 0 1px 1px #14223c05;
+  --pad: clamp(18px, 1.8vw, 26px);
+  --gap: 18px;
+  --rail: 242px;
+  --bar-height: 68px;
   --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
   font-family: 'Inter Variable', Inter, system-ui, sans-serif;
   font-synthesis: none;
   color: var(--ink);
-  background: var(--canvas);
+  background: var(--surface);
   font-size: 15px;
   line-height: 1.5;
   letter-spacing: -0.012em;
   font-feature-settings: 'cv11';
   -webkit-font-smoothing: antialiased;
+  scroll-padding-top: calc(var(--bar-height) + 12px);
 }
 @media (max-width: 1180px) {
   :root {
-    --rail: 216px;
+    --rail: 218px;
     --gap: 16px;
+  }
+}
+@media (max-width: 940px) {
+  :root {
+    --bar-height: 62px;
   }
 }
 @media (max-width: 680px) {
   :root {
-    --radius: 16px;
-    --pad: 17px;
+    --radius: 14px;
+    --pad: 16px;
     --gap: 14px;
   }
 }

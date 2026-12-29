@@ -21,7 +21,8 @@ import {
   LayoutGrid,
   LogOut,
   Menu,
-  Network,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Search,
   ShieldCheck,
@@ -118,8 +119,8 @@ function Navigation({ section, close }: { section: string; close: () => void }) 
                   aria-current={id === section ? 'page' : undefined}
                   onClick={close}
                 >
-                  <Icon size={18} />
-                  <span>{name}</span>
+                  <Icon size={19} />
+                  <span className="nav-label">{name}</span>
                   {id === 'approvals' && pending > 0 && (
                     <span className="pending-dot" aria-label={pending + ' pending'}>
                       {pending}
@@ -130,10 +131,12 @@ function Navigation({ section, close }: { section: string; close: () => void }) 
           </div>
         ))}
       </nav>
-      <button className="rail-health" type="button" onClick={showRuntime}>
+      <button className="rail-health" type="button" onClick={showRuntime} title="Runtime details">
         <Activity size={19} />
         <span>
-          <strong>Runtime</strong>
+          <strong>
+            Runtime {runtime.data && <span className="rail-version">v{runtime.data.version}</span>}
+          </strong>
           <small>
             <i data-ready={runtime.data?.status === 'ready'} />
             {runtime.error ? 'Unavailable' : runtime.data ? label(runtime.data.status) : 'Connecting'}
@@ -141,7 +144,7 @@ function Navigation({ section, close }: { section: string; close: () => void }) 
         </span>
         <ChevronRight size={16} />
       </button>
-      <div className="tenant">
+      <div className="tenant" title={user.tenant_id}>
         <Building2 size={16} />
         <span>{user.tenant_id}</span>
       </div>
@@ -233,6 +236,16 @@ function SearchPanel({ onClose }: { onClose: () => void }) {
   )
 }
 
+const railKey = 'lara:compact-navigation'
+
+function compactPreference() {
+  try {
+    return localStorage.getItem(railKey) === 'true'
+  } catch {
+    return false
+  }
+}
+
 export function AppShell({
   children,
   location: route,
@@ -245,6 +258,15 @@ export function AppShell({
   const runtime = useQuery<Runtime>('/health/runtime', { poll: 60000 })
   const approvals = useQuery<Approval[]>('/approvals', { poll: 30000 })
   const [popup, setPopup] = useState<Popup>()
+  const [compact, setCompact] = useState(compactPreference)
+  function toggleRail() {
+    setCompact(!compact)
+    try {
+      localStorage.setItem(railKey, String(!compact))
+    } catch {
+      // Navigation remains usable when browser storage is unavailable.
+    }
+  }
   const title =
     route.section === 'tasks' && route.id && route.params.get('view') === 'report'
       ? 'Case report'
@@ -285,7 +307,7 @@ export function AppShell({
       <a href="#content" className="skip">
         Skip to workspace
       </a>
-      <aside className="rail">
+      <aside id="workspace-navigation" className="rail" data-compact={compact}>
         <Navigation section={route.section} close={close} />
       </aside>
       <div className="workspace">
@@ -302,7 +324,18 @@ export function AppShell({
             <Brand />
           </Link>
           <div className="location">
-            <Network size={17} /> <span>Workbench</span>
+            <button
+              type="button"
+              className="icon-btn rail-toggle"
+              aria-expanded={!compact}
+              aria-controls="workspace-navigation"
+              aria-label={compact ? 'Expand navigation' : 'Collapse navigation'}
+              title={compact ? 'Expand navigation' : 'Collapse navigation'}
+              onClick={toggleRail}
+            >
+              {compact ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}
+            </button>
+            <Link href="/app/workbench">Workbench</Link>
             <ChevronRight size={14} />
             <strong>{title}</strong>
           </div>
@@ -321,7 +354,7 @@ export function AppShell({
               onClick={() => setPopup('search')}
             >
               <Search size={17} />
-              <span>Search</span>
+              <span>Search workspace</span>
               <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>
             </button>
             <button
