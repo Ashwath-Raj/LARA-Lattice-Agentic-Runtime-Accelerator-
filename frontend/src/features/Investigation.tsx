@@ -18,11 +18,12 @@ function Timeline({task}:{task:Task}) {
   useEffect(()=>{reload()},[task.status,reload])
   return <Panel title="Execution timeline" action={<Jump href={auditLink(task.trace_id)}>Full trace</Jump>}>
     <QueryView query={events}>{data=>{
-      const rows=[...data].reverse().filter(e=>['TASK_CREATED','TASK_STATE_TRANSITION','MODEL_COMPLETED','RULES_APPLIED','TOOL_EXECUTED','VERIFICATION_COMPLETED','APPROVAL_DECIDED','TOOL_SIMULATED'].includes(e.event_type))
+      const rows=[...data].reverse().filter(e=>['TASK_CREATED','TASK_STATE_TRANSITION','MODEL_COMPLETED','RULES_APPLIED','TOOL_EXECUTED','VERIFICATION_COMPLETED','APPROVAL_DECIDED','TOOL_SIMULATED','FOLLOW_UP_CREATED','EXECUTION_INTERRUPTED'].includes(e.event_type))
       return rows.length?<ol className="timeline">{rows.map((event,i)=>{
         const details=event.details
         const agent=label(String(details.agent_id||''))
         const title:Record<string,string>={
+          FOLLOW_UP_CREATED:event.action==='task.revise'?'Revised request submitted':'Another attempt started',
           TASK_CREATED:'Request queued',TASK_STATE_TRANSITION:label(String(details.to_status)),
           MODEL_COMPLETED:agent+' completed',RULES_APPLIED:agent+' rules applied',
           VERIFICATION_COMPLETED:'Evidence checks · '+label(String(details.status)),TOOL_EXECUTED:label(event.resource_id||event.action),
@@ -31,6 +32,7 @@ function Timeline({task}:{task:Task}) {
         return <li key={event.event_id} data-current={i===rows.length-1}>
           <div className="row between"><strong>{title[event.event_type]||label(event.event_type)}</strong>
           <time dateTime={event.timestamp} title={when(event.timestamp)}>{when(event.timestamp,true)}</time></div>
+          {typeof details.next_task_id==='string' && <Jump href={taskLink(details.next_task_id)}>Open attempt {String(details.attempt)}</Jump>}
           {typeof details.duration_ms==='number' && <small>{details.duration_ms.toLocaleString()} ms · {String(details.model||details.provider||event.principal_id)}</small>}
         </li>
       })}</ol>:<p className="small-note">No execution events to display.</p>

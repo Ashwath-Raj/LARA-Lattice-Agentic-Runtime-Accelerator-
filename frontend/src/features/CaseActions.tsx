@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { BookPlus, Download, MessageSquarePlus, RotateCcw, XCircle } from 'lucide-react'
+import { BookPlus, Download, MessageSquarePlus, PencilLine, RotateCcw, XCircle } from 'lucide-react'
 import type { Accepted, Task } from '../api/domain'
 import { post, requestKey, useAction } from '../api/runtime'
 import { getApiBaseUrl } from '../api/transport'
 import { Button, Clipboard, Dialog, ErrorBox, Notice } from '../components/ui'
-import { go, has, isRunning, taskLink } from '../components/navigation'
+import { go, has, isRunning, Link, taskLink } from '../components/navigation'
 import { useWorkspace } from '../components/layout/AppShell'
 import { useAuth } from './auth/AuthContext'
 
@@ -56,6 +56,7 @@ export default function CaseActions({task,reload}:{task:Task;reload:()=>void}) {
   const workspace=useWorkspace()
   const owner=task.created_by===user.principal_id
   const active=isRunning(task)
+  const canRevise=owner && !task.redacted && ['NEEDS_INPUT','NEEDS_REVIEW','FAILED','EXPIRED'].includes(task.status)
   const pending=task.status==='AWAITING_APPROVAL'
   const receipt=task.result?.simulated_maintenance_execution
   const close=()=>{if(!action.busy) {setOperation(undefined);action.reset()}}
@@ -65,7 +66,8 @@ export default function CaseActions({task,reload}:{task:Task;reload:()=>void}) {
     {!task.redacted && !active && !has(user,'auditor') && <Button kind="muted" onClick={()=>setOperation('feedback')}><MessageSquarePlus size={17}/>Feedback</Button>}
     {receipt?.approved_by===user.principal_id && !task.memory_id && task.classification==='INTERNAL' && has(user,'supervisor') && <Button kind="primary" onClick={()=>setOperation('publish')}><BookPlus size={17}/>Release summary</Button>}
     {(owner || has(user,'runtime_admin')) && (active||pending) && <Button kind="danger" onClick={()=>setOperation('cancel')}><XCircle size={16}/>Cancel</Button>}
-    {owner && !task.redacted && !active && !pending && task.status!=='BLOCKED_POLICY' && <Button onClick={()=>setOperation('rerun')}><RotateCcw size={16}/>Run again</Button>}
+    {canRevise && <Link href={'/app/tasks/new?revise='+encodeURIComponent(task.task_id)} className="btn primary"><PencilLine size={16}/>Revise request</Link>}
+    {owner && !task.redacted && !active && !pending && task.status!=='BLOCKED_POLICY' && <Button kind={canRevise?'muted':'primary'} onClick={()=>setOperation('rerun')}><RotateCcw size={16}/>Run again</Button>}
     {operation && <Dialog title={titles[operation]} onClose={close}>
       {operation==='feedback' && <Feedback task={task} onClose={close}/>}
       {operation==='publish' && <Publish task={task} refresh={refresh}/>}

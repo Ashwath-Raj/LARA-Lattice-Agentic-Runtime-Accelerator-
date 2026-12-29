@@ -39,7 +39,7 @@ function Workbench(){
       case 'highways': return <Highways params={params}/>
       case 'tasks':
         if(!id) return <Investigations/>
-        if(id==='new' && canInvestigate(user)) return <Intake/>
+        if(id==='new' && canInvestigate(user)) return <Intake revision={params.get('revise')}/>
         if(/^tsk_[a-z0-9-]+$/i.test(id)) return <Investigation id={id}/>
         break
     }

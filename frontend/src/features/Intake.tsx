@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, FileSearch, FileUp, HardHat, NotebookPen, Paperclip, ShieldCheck, Sparkles, X } from 'lucide-react'
-import type { Accepted, Attachment, Catalogue, Purpose, SourceRecord } from '../api/domain'
+import type { Accepted, Attachment, Catalogue, Purpose, SourceRecord, Task } from '../api/domain'
 import { post, requestKey, useAction, useQuery } from '../api/runtime'
 import { useWorkspace } from '../components/layout/AppShell'
-import { Button, ErrorBox, Meta, Notice, PageTitle, Panel, QueryView, when } from '../components/ui'
+import { Button, Empty, ErrorBox, Meta, Notice, PageTitle, Panel, QueryView, when } from '../components/ui'
 import { go, has, label, Link, taskLink } from '../components/navigation'
 import { useAuth } from './auth/AuthContext'
 import './intake.css'
@@ -24,19 +24,22 @@ function fileWithType(file:File) {
   return mime?new File([file],file.name,{type:mime}):file
 }
 
-function RequestEditor({records}:{records:Catalogue}) {
+const memoryInstruction=' Include approved memory from prior cases if available.'
+function RequestEditor({records,source}:{records:Catalogue;source?:Task}) {
   const {user}=useAuth()
   const {runtime,refresh}=useWorkspace()
   const allowRequest=has(user,'operator','supervisor')
-  const [purpose,choosePurpose]=useState<Purpose>(records.incident_investigation?.length?'incident_investigation':'inspection_maintenance')
-  const [report,chooseReport]=useState(0)
-  const [title,setTitle]=useState('')
-  const [prompt,setPrompt]=useState('')
-  const [maintenance,setMaintenance]=useState(allowRequest)
+  const [purpose,choosePurpose]=useState<Purpose>(source?.purpose||(records.incident_investigation?.length?'incident_investigation':'inspection_maintenance'))
+  const [report,chooseReport]=useState(()=>source?records[source.purpose].findIndex(r=>r.incident_id===source.incident_id && r.inspection_id===source.inspection_id && r.asset_id===source.asset_id):0)
+  const [title,setTitle]=useState(source?.title||'')
+  const includedMemory=!!source?.prompt.endsWith(memoryInstruction)
+  const [prompt,setPrompt]=useState(includedMemory?source!.prompt.slice(0,-memoryInstruction.length):source?.prompt||'')
+  const [maintenance,setMaintenance]=useState(allowRequest&&(source?.request_maintenance??true))
+  const [retained,retain]=useState(source?.attachments||[])
   const [files,updateFiles]=useState<File[]>([])
   const [progress,setProgress]=useState('')
   const [warning,setWarning]=useState('')
-  const [memory,setMemory]=useState(false)
+  const [memory,setMemory]=useState(includedMemory)
   const previous=useRef<{key:string;body:string}|null>(null)
   const uploaded=useRef(new WeakMap<File,Attachment>())
   const action=useAction()
@@ -48,18 +51,18 @@ function RequestEditor({records}:{records:Catalogue}) {
   const reportWord=purpose==='incident_investigation'?'Incident':'Inspection'
   const [edited,setEdited]=useState(false)
   const text=edited?prompt:input
-  const fullPrompt=text.trim()+(memory?' Include approved memory from prior cases if available.':'')
+  const fullPrompt=text.trim()+(memory?memoryInstruction:'')
   const model=runtime.data?.model
   const offline=['unreachable','model_missing'].includes(model?.status||'')
   function addFiles(items:File[]) {
-    if (files.length+items.length>5) { setWarning('You can attach up to five reports.'); return }
+    if (retained.length+files.length+items.length>5) { setWarning('You can attach up to five reports.'); return }
     if (maxSize && items.some(file=>file.size>maxSize)) { setWarning('Each report must be smaller than '+fileSize(maxSize)+'.'); return }
     if (items.some(file=>!file.size)) { setWarning('Empty files cannot be used as evidence.'); return }
     setWarning('')
     updateFiles([...files,...items.map(fileWithType)])
   }
   async function submit() {
-    const ids:string[]=[]
+    const ids=retained.map(item=>item.file_id)
     for(const [i,file] of files.entries()) {
       setProgress('Uploading '+(i+1)+' of '+files.length)
       if(!uploaded.current.has(file)) {
@@ -78,19 +81,23 @@ function RequestEditor({records}:{records:Catalogue}) {
     }
     const json=JSON.stringify(body)
     if(previous.current?.body!==json) previous.current={body:json,key:requestKey()}
-    return post<Accepted>('/tasks',body,previous.current.key)
+    return post<Accepted>(source?'/tasks/'+source.task_id+'/revise':'/tasks',body,previous.current.key)
   }
   return <form className="columns intake" onSubmit={e=>{e.preventDefault();void action.run(submit,task=>{refresh();go(taskLink(task.task_id),true)})}}>
     <Panel className="stack">
       <fieldset className="stack" disabled={action.busy}>
-        <fieldset><legend className="field">Workflow</legend>
+        {source && <Notice tone="attention"><strong>Revising attempt {source.attempt}</strong>
+          <p>{source.error?.message||source.result?.issues?.[0]||source.result?.verification?.unsupported_claims?.[0]||'Clarify the request or add supporting material.'}</p>
+          <p>LARA will resolve a new route and check the evidence again. The original trace stays available.</p>
+        </Notice>}
+        {!source && <fieldset><legend className="field">Workflow</legend>
           <div className="purpose-select">{purposes.map(({id,name,description,Icon})=><label key={id}>
             <input type="radio" className="sr" value={id} name="purpose" checked={purpose===id} onChange={()=>{
               choosePurpose(id);chooseReport(0);setPrompt('');setEdited(false);action.reset()
             }}/>
             <Icon size={22}/><strong>{name}</strong><small>{description}</small>
           </label>)}</div>
-        </fieldset>
+        </fieldset>}
         <label className="field">{reportWord} record
           <select value={selected?report:-1} onChange={e=>{chooseReport(Number(e.target.value));setEdited(false);setPrompt('')}}>
             {rows.map((record,i)=><option value={i} key={record.incident_id||record.inspection_id}>{record.incident_id || record.inspection_id} · {record.asset_id} · {record.site}</option>)}
@@ -109,13 +116,16 @@ function RequestEditor({records}:{records:Catalogue}) {
           <small>{fullPrompt.length} / 4,000 characters</small>
         </div>
         <div className="stack-xs">
-          <div className="row between"><strong className="small">Supporting files (optional)</strong><span className="small-note">{files.length} / 5</span></div>
+          <div className="row between"><strong className="small">Supporting files (optional)</strong><span className="small-note">{files.length+retained.length} / 5</span></div>
           <label className="upload-box" onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();addFiles([...event.dataTransfer.files])}}>
             <input className="sr" type="file" multiple accept=".txt,.md,.json,.pdf,.jpg,.jpeg,.png" onChange={event=>{addFiles(Array.from(event.currentTarget.files||[]));event.currentTarget.value=''}}/>
             <FileUp size={20}/><strong>Add files or drop them here</strong>
             <small>PDF, TXT, Markdown, JSON, PNG or JPEG{maxSize?' · '+fileSize(maxSize)+' each':''}</small>
           </label>
           {warning && <Notice tone="attention">{warning}</Notice>}
+          {retained.map(item=><div className="file-item" key={item.file_id}><Paperclip size={17}/><span>{item.filename} · {fileSize(item.size_bytes)} · From prior attempt</span>
+            <button className="icon-btn" type="button" aria-label={'Remove '+item.filename} onClick={()=>{retain(retained.filter(row=>row.file_id!==item.file_id));setWarning('')}}><X size={16}/></button>
+          </div>)}
           {files.map((file,i)=><div className="file-item" key={file.name+i}><Paperclip size={17}/><span>{file.name} · {fileSize(file.size)}</span>
             <button className="icon-btn" type="button" aria-label={'Remove '+file.name} onClick={()=>{updateFiles(files.filter((_,j)=>j!==i));setWarning('')}}><X size={16}/></button>
           </div>)}
@@ -132,13 +142,13 @@ function RequestEditor({records}:{records:Catalogue}) {
       <ErrorBox error={action.error}/>
       {fullPrompt.length>4000 && <Notice tone="attention">Shorten the request to 4,000 characters.</Notice>}
       <div className="actions">
-        <Button type="submit" disabled={text.trim().length<10||fullPrompt.length>4000} busy={action.busy}>{action.busy?progress:'Start investigation'}<ArrowRight size={17}/></Button>
-        {!action.busy && <Link className="btn plain" href="/app/tasks">Cancel</Link>}
+        <Button type="submit" disabled={text.trim().length<10||fullPrompt.length>4000} busy={action.busy}>{action.busy?progress:source?'Start revised attempt':'Start investigation'}<ArrowRight size={17}/></Button>
+        {!action.busy && <Link className="btn plain" href={source?taskLink(source.task_id):'/app/tasks'}>Cancel</Link>}
       </div>
     </Panel>
     <aside className="stack">
       <Panel title="Request scope" className="intake-side">
-        <Meta items={[['Identity',user.display_name],['Role',label(user.roles[0])],['Project',user.attributes.project],['Clearance',label(user.attributes.clearance)],['Asset',selected?.asset_id||'From prompt'],['Model',model?<code>{model.model||label(model.provider)}</code>:'Checking…']]}/>
+        <Meta items={[['Identity',user.display_name],['Role',label(user.roles[0])],['Workflow',purposes.find(item=>item.id===purpose)?.name],['Project',user.attributes.project],['Clearance',label(user.attributes.clearance)],['Asset',selected?.asset_id||'From prompt'],['Model',model?<code>{model.model||label(model.provider)}</code>:'Checking…']]}/>
         {model && <div className="scope-tip"><ShieldCheck size={18}/><p>{model.provider==='rules'?'This run uses evidence rules. No request is sent to a model.':<>The request and selected evidence go to {label(model.provider)}. Keep the request at {label(model.max_classification).toLowerCase()} clearance or below.</>}</p></div>}
       </Panel>
       {offline && <Notice tone="attention">The selected model is unavailable. Check the model service before submitting. <button type="button" className="jump" onClick={runtime.reload}>Check again</button></Notice>}
@@ -147,10 +157,16 @@ function RequestEditor({records}:{records:Catalogue}) {
     </aside>
   </form>
 }
-export default function Intake() {
+export default function Intake({revision}:{revision:string|null}) {
+  const {user}=useAuth()
   const catalogue=useQuery<Catalogue>('/tasks/catalogue')
+  const source=useQuery<Task>(revision?'/tasks/'+encodeURIComponent(revision):null)
   return <>
-    <PageTitle title="New investigation" back={<Link className="jump back" href="/app/tasks"><ArrowLeft size={15}/>Investigations</Link>} description="Choose the record and describe what needs to be checked."/>
-    <QueryView query={catalogue}>{rows=><RequestEditor records={rows}/>}</QueryView>
+    <PageTitle title={revision?'Revise request':'New investigation'} back={<Link className="jump back" href={revision?taskLink(revision):'/app/tasks'}><ArrowLeft size={15}/>{revision?'Original investigation':'Investigations'}</Link>} description={revision?'Clarify the request, correct its record or update supporting material.':'Choose the record and describe what needs to be checked.'}/>
+    <QueryView query={catalogue}>{rows=>revision?<QueryView query={source}>{task=>
+      task.created_by===user.principal_id && !task.redacted && ['NEEDS_INPUT','NEEDS_REVIEW','FAILED','EXPIRED'].includes(task.status)?
+        <RequestEditor records={rows} source={task} key={task.task_id}/>:
+        <Panel><Empty title="Revision unavailable" icon={FileSearch}>Only the owner can revise an unresolved case with current access.</Empty></Panel>
+      }</QueryView>:<RequestEditor records={rows}/>}</QueryView>
   </>
 }

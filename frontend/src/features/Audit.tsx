@@ -10,7 +10,7 @@ import './audit.css'
 
 const pageSize=30
 const eventNames=[
-  'TASK_CREATED','TASK_PLANNED','TASK_STATE_TRANSITION','HIGHWAY_ROUTE_RESOLVED','SOURCE_READ_AUTHORIZED','SOURCE_READ_DENIED',
+  'TASK_CREATED','FOLLOW_UP_CREATED','TASK_PLANNED','TASK_STATE_TRANSITION','HIGHWAY_ROUTE_RESOLVED','SOURCE_READ_AUTHORIZED','SOURCE_READ_DENIED',
   'EVIDENCE_ASSEMBLED','AGENT_DELEGATED','MODEL_REQUESTED','MODEL_COMPLETED','AGENT_COMPLETED','VERIFICATION_COMPLETED','TASK_FAILED',
   'WORK_PACKAGE_PREPARED','POLICY_SIMULATED','APPROVAL_REQUESTED','APPROVAL_DECIDED','APPROVAL_DENIED','TOOL_EXECUTED','TOOL_SIMULATED',
   'MEMORY_RELEASED','MEMORY_REVOKED','REVIEWER_FEEDBACK','EVOLUTION_DIAGNOSED','EVOLUTION_EVALUATED','EVOLUTION_PROMOTED','EVOLUTION_ROLLED_BACK',
@@ -78,6 +78,7 @@ function EventRow({event:e,trace}:{event:AuditEvent;trace:string|null}) {
         <div className="row">
           {trace!==e.trace_id && e.trace_id && <Jump href={auditLink(e.trace_id)}>View this trace</Jump>}
           {e.task_id && <Jump href={taskLink(e.task_id)}>Open case</Jump>}
+          {typeof e.details.next_task_id==='string' && <Jump href={taskLink(e.details.next_task_id)}>Open next attempt</Jump>}
         </div>
       </div>
       <Meta items={[
