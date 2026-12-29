@@ -6,6 +6,7 @@ import { Button, Empty, Jump, Loading, Panel } from './components/ui'
 import { canInvestigate, has, useLocation } from './components/navigation'
 import Overview, { Investigations } from './features/Overview'
 
+const Investigation=lazy(()=>import('./features/Investigation'))
 const Intake=lazy(()=>import('./features/Intake'))
 
 class PageBoundary extends Component<{children:ReactNode},{failed:boolean}> {
@@ -26,6 +27,7 @@ function Workbench(){
       case 'tasks':
         if(!id) return <Investigations/>
         if(id==='new' && canInvestigate(user)) return <Intake/>
+        if(/^tsk_[a-z0-9-]+$/i.test(id)) return <Investigation id={id}/>
         break
     }
     return <Panel><Empty icon={Compass} title="Page unavailable" action={<Jump href="/app/workbench">Return to overview</Jump>}>Check the address or choose a workspace page available to your identity.</Empty></Panel>
