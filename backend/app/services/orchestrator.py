@@ -7,7 +7,7 @@ from backend.app.repositories.base import get_repository
 from backend.app.services.policy import PolicyEngine
 from backend.app.services.highways import HighwayResolver
 from backend.app.services.audit import AuditService
-from backend.app.adapters.vertex_ai import get_model_adapter
+from backend.app.adapters.models import get_model_adapter
 from backend.app.core.errors import PolicyDeniedError
 
 class OrchestratorService:
