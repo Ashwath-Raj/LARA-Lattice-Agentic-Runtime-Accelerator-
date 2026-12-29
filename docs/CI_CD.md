@@ -47,6 +47,8 @@ GitHub requires an up-to-date pull request, including for administrators. The [b
 
 GitHub waits for branch protection before merging. Squash and rebase merging are disabled so the original commits keep their identities. A failed check, conflict or outdated head can hold the merge. Fix the issue on the PR branch and let CI run again. Disable auto-merge on the PR to hold it for review. Ordinary pushes do not re-enable a manually disabled request.
 
+A merge performed by GitHub Actions can suppress the usual push workflow. [Deliver auto-merged main](../.github/workflows/auto-merge-delivery.yml) checks the PR after successful CI or enrollment, reads the merge commit and requests a build only if it is still the tip of `main` and no build exists for that merge. The job accepts no checkout, cache or PR artifacts. Its Actions write permission is used to dispatch **Portable CI and delivery** on `main`. If delivery is interrupted, run that workflow manually on `main` before preparing a release.
+
 Same-repository PRs retain a review ZIP for seven days. Fork PRs retain a ZIP for one day to support the installer checks. Treat all PR artifacts as untrusted. A PR's `REVISION` can refer to a temporary merge commit. Deploy only a verified build from `main`.
 
 ## Reproduce the checks
