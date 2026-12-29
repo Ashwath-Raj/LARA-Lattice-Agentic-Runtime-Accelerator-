@@ -39,7 +39,13 @@ flowchart LR
 - **Chrome on Linux** signs in, submits a synthetic inspection, checks readings and traces the Verification path. It checks keyboard focus after closing the expanded map, runs axe and checks for overflow at desktop and phone widths. A browser failure can leave a synthetic screenshot on the run for three days.
 - **Container** resolves the base and Ollama Compose profiles. It builds a non-root Linux AMD64 image, saves and reloads the export and recreates the running service on its temporary volume. The session must survive.
 
-Use **LARA quality gate** as the stable check name when configuring a branch rule. It fails if a dependency fails or is skipped. Delivery depends on this check. Branch rules and the merge queue are separate repository settings.
+## Merging into main
+
+GitHub requires an up-to-date pull request, including for administrators. The [branch rule](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/settings/branches) requires all eight GitHub Actions checks. They cover runtime, adapters, workbench, container, each of the three installers and **LARA quality gate**. The gate fails when a dependency fails or is skipped. Keep the required check names in sync when renaming jobs or changing runner labels.
+
+[Auto-merge](../.github/workflows/auto-merge.yml) requests a merge commit when a writer opens, reopens or marks a same-repository PR ready for review against `main`. The policy runs from the base branch and reads PR metadata without checking out contributor code. Drafts, forks and bot-authored submissions stay out of automatic enrollment. A maintainer can opt in a reviewed contribution using GitHub’s **Enable auto-merge** button.
+
+GitHub waits for branch protection before merging. Squash and rebase merging are disabled so the original commits keep their identities. A failed check, conflict or outdated head can hold the merge. Fix the issue on the PR branch and let CI run again. Disable auto-merge on the PR to hold it for review. Ordinary pushes do not re-enable a manually disabled request.
 
 Same-repository PRs retain a review ZIP for seven days. Fork PRs retain a ZIP for one day to support the installer checks. Treat all PR artifacts as untrusted. A PR's `REVISION` can refer to a temporary merge commit. Deploy only a verified build from `main`.
 
@@ -117,7 +123,7 @@ gh workflow run prepare-release.yml --ref main -f verify_only=true
 gh workflow run verify-release.yml --ref main -f tag=latest
 ```
 
-The [draft workflow](../.github/workflows/prepare-release.yml) never publishes. Only the draft job has repository contents write access. The delivery job alone requests identity-token and attestation writes. Neither privileged job checks out application code. A release is a portable distribution. Deployments to operational infrastructure remain under the workspace operator's control.
+The [draft workflow](../.github/workflows/prepare-release.yml) never publishes. The draft and auto-merge jobs have repository contents write access. Both run without checking out application code. The delivery job alone requests identity-token and attestation writes and also runs without a checkout. A release is a portable distribution. Deployments to operational infrastructure remain under the workspace operator's control.
 
 ## Recovery
 
