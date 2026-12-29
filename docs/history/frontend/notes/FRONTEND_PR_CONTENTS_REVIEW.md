@@ -1,10 +1,10 @@
 # LARA Frontend Pull Request Contents Review & Repository Hygiene Audit
 
-**Branch**: `feature/praneeth-frontend`  
-**Tracking Upstream**: `origin/feature/praneeth-frontend`  
-**Base Commit**: `bf6077c` ("docs: add LARA Phase 6 review artifact zip")  
-**Workstream**: Praneeth (Frontend, UX, Design System, Browser Tests)  
-**Date**: November 20, 2026  
+**Branch**: `feature/praneeth-frontend`\
+**Tracking Upstream**: `origin/feature/praneeth-frontend`\
+**Base Commit**: `bf6077c` ("docs: add LARA Phase 6 review artifact zip")\
+**Workstream**: Praneeth (Frontend, UX, Design System, Browser Tests)\
+**Date**: November 20, 2026
 
 ---
 

@@ -1,10 +1,10 @@
 # LARA Frontend-to-Backend Integration Handoff
 
-**To**: Ashwath Raj (Backend & Runtime Workstream Owner)  
-**From**: Praneeth (Frontend, UX, & Browser Test Owner)  
-**Date**: November 20, 2026  
-**Reference Commit (Backend)**: `origin/feat/ashwath-runtime-goboxd-integration` (`d4abdc5`)  
-**Reference Commit (Frontend)**: `origin/feature/praneeth-frontend` (`bf6077c`)  
+**To**: Ashwath Raj (Backend & Runtime Workstream Owner)\
+**From**: Praneeth (Frontend, UX, & Browser Test Owner)\
+**Date**: November 20, 2026\
+**Reference Commit (Backend)**: `origin/feat/ashwath-runtime-goboxd-integration` (`d4abdc5`)\
+**Reference Commit (Frontend)**: `origin/feature/praneeth-frontend` (`bf6077c`)
 
 ---
 

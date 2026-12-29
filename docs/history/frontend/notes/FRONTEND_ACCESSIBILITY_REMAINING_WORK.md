@@ -1,9 +1,9 @@
 # LARA Frontend Accessibility (a11y) Remaining Work & Audit Report
 
-**Workstream**: Praneeth (Frontend, UX, Design System, Browser Tests)  
-**Date**: November 20, 2026  
-**Tooling**: `axe-core` 4.x via Puppeteer Headless Chrome, WCAG 2.1 AA Profile  
-**Viewports Tested**: Desktop (1440x900), Mobile (390x844)  
+**Workstream**: Praneeth (Frontend, UX, Design System, Browser Tests)\
+**Date**: November 20, 2026\
+**Tooling**: `axe-core` 4.x via Puppeteer Headless Chrome, WCAG 2.1 AA Profile\
+**Viewports Tested**: Desktop (1440x900), Mobile (390x844)\
 **Artifact Source**: `artifacts/accessibility_audit_report.json`
 
 ---

@@ -1,3 +1,5 @@
+> **Buildathon archive** · For the portable application use the [current guides](../../../README.md).
+
 # goboxd Sandbox Deployment Package for LARA
 
 This directory contains the production-grade deployment package, container orchestration definitions, mTLS reverse-proxy configuration, certificate generation scripts, systemd unit, and automated smoke verification tests for deploying the **goboxd** untrusted execution sandbox on a dedicated Google Compute Engine (GCE) Linux VM.

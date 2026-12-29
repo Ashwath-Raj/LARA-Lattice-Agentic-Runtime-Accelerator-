@@ -1,3 +1,5 @@
+> **Buildathon archive** · For the portable application use the [current guides](../README.md).
+
 # LARA — Google Cloud Build Pack
 
 **LARA — Lattice Agentic Runtime Accelerator**

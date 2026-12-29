@@ -1,9 +1,9 @@
 # LARA Frontend / Backend API Contract Matrix
 
-**Audit Date**: November 20, 2026 (Phase 1 Contract Audit)  
-**Frontend Ref**: `feature/praneeth-frontend` (`bf6077c`)  
-**Backend Ref**: `origin/feat/ashwath-runtime-goboxd-integration` (`d4abdc5`)  
-**Contract Baseline**: `contracts/openapi.yaml` & `backend/app/schemas/api.py`  
+**Audit Date**: November 20, 2026 (Phase 1 Contract Audit)\
+**Frontend Ref**: `feature/praneeth-frontend` (`bf6077c`)\
+**Backend Ref**: `origin/feat/ashwath-runtime-goboxd-integration` (`d4abdc5`)\
+**Contract Baseline**: `contracts/openapi.yaml` & `backend/app/schemas/api.py`
 
 ---
 

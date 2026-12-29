@@ -27,8 +27,6 @@ With Python 3.12+, Git and Node.js 24 installed, commit the intended changes and
 
 ## Original design and project history
 
-The [product brief](../PRODUCT.md), [Information Highways specification](04_INFORMATION_HIGHWAYS_SPEC.md), [interface specification](08_UX_FLOW_AND_SCREEN_SPEC.md) and [evolution proposal](05_EVOLUTION_ENGINE_SPEC.md) explain the design intent. The numbered planning documents, earlier implementation reports and [original Google Cloud pack](history/GOOGLE_CLOUD_BUILD_PACK.md) with its [historical manifest](history/GOOGLE_CLOUD_MANIFEST.json) preserve the buildathon context. Their schedules, provider restrictions, account references, API examples and acceptance claims apply to that earlier build.
-
-[Old staging and sandbox files](history/cloud/) and [former frontend review scripts](history/frontend/) are kept for reference. They may depend on specific machine paths, credentials or privileged host settings. They are outside the portable build and launch process. Use only the current deployment guide for this branch.
+The [product brief](../PRODUCT.md) and the original [Information Highways](history/buildathon/04_INFORMATION_HIGHWAYS_SPEC.md), [interface](history/buildathon/08_UX_FLOW_AND_SCREEN_SPEC.md) and [evolution](history/buildathon/05_EVOLUTION_ENGINE_SPEC.md) proposals explain the design intent. The [project archive](history/README.md) preserves the buildathon documents and earlier integration reports. For current requirements, use the [runtime](RUNTIME.md) and [deployment](DEPLOYMENT.md) guides.
 
 Browser dependencies and font attribution are listed in the [third-party notices](../frontend/public/THIRD-PARTY-NOTICES.txt). Refresh these notices when changing the corresponding package versions.
