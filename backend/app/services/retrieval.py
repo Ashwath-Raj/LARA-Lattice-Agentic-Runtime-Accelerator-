@@ -1,17 +1,25 @@
+"""Read only selected, re-authorised source records, with stable provenance."""
+
+from datetime import date, datetime, timezone
+from hashlib import sha256
 import json
-import uuid
-from abc import ABC, abstractmethod
-from datetime import datetime, timezone
-from pathlib import Path
-from typing import Dict, Any, List, Optional
+from math import isfinite
+
 from pydantic import BaseModel, Field
 
-from backend.app.domain.models import Principal, ClassificationLevel, PolicyDecisionEnum
-from backend.app.services.policy import PolicyEngine
-from backend.app.services.audit import AuditService
-from backend.app.repositories.base import get_repository
+from backend.app.core.errors import ConflictError, PolicyDeniedError
+from backend.app.repositories.base import get_repository, tenant_key
+from backend.app.services.attachments import owned_attachment
+from backend.app.services.audit import AuditService, now_iso
+from backend.app.services.planning import make_plan
+from backend.app.services.policy import PolicyEngine, LEVELS, clearance, matches_work
 
-ROOT = Path(__file__).resolve().parents[3]
+
+def fingerprint(data):
+    return sha256(
+        json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+    ).hexdigest()
+
 
 class EvidenceItem(BaseModel):
     evidence_id: str
@@ -20,398 +28,405 @@ class EvidenceItem(BaseModel):
     source_revision: str
     classification: str
     content: str
-    location: Optional[str] = None
-    relevance_score: float = Field(ge=0.0, le=1.0)
-    confidence: float = Field(ge=0.0, le=1.0)
+    location: str
+    relevance_score: float
     retrieved_at: str
-    provenance: Dict[str, Any] = Field(default_factory=dict)
+    provenance: dict
+    context_only: bool = False
+
 
 class RetrievalResult(BaseModel):
-    task_id: Optional[str] = None
+    task_id: str | None
     query: str
     principal_id: str
     tenant_id: str
-    permitted_sources: List[str]
-    excluded_sources: List[Dict[str, str]]
-    evidence: List[EvidenceItem]
-    ranking_explanation: Dict[str, Any]
+    permitted_sources: list[str]
+    excluded_sources: list[dict]
+    evidence: list[EvidenceItem] = Field(default_factory=list)
+    ranking_explanation: dict
     retrieved_at: str
+    observations: list[dict] = Field(default_factory=list)
+    issues: list[str] = Field(default_factory=list)
+    asset_id: str | None = None
+    incident_id: str | None = None
+    inspection_id: str | None = None
+    procedure: dict | None = None
 
-class BaseRetrievalEngine(ABC):
-    @abstractmethod
-    def retrieve(
-        self,
-        query: str,
-        principal: Principal,
-        task_id: Optional[str] = None,
-        purpose: str = "incident_investigation",
-        max_results: int = 10
-    ) -> RetrievalResult:
-        pass
 
-class DeterministicKnowledgeRetrievalEngine(BaseRetrievalEngine):
-    """
-    Permission-aware Knowledge Retrieval Engine for Information Highways.
-    Executes pipeline: Query -> Identity Context -> Policy Filtering -> Candidate Retrieval -> Ranking -> Evidence Packaging -> Agent Context.
-    """
+def record_visible(p, row, purpose, classification):
+    if row.get("tenant_id", p.tenant_id) != p.tenant_id:
+        return False
+    if row.get("project") and row["project"] != p.attributes["project"]:
+        return False
+    if row.get("department") and row["department"] != p.attributes["department"]:
+        return False
+    if "allowed_roles" in row and not set(p.roles).intersection(row["allowed_roles"]):
+        return False
+    if row.get("purpose_restriction", purpose) != purpose:
+        return False
+    return LEVELS.get(row.get("classification", classification), 100) <= min(
+        clearance(p), LEVELS[classification]
+    )
 
+
+def _time(row):
+    return next(
+        (
+            row[k]
+            for k in ("reported_at", "last_verified", "date", "effective_date", "created_at")
+            if row.get(k)
+        ),
+        None,
+    )
+
+
+def _metric(name):
+    return name.replace("_", " ").replace("rms", "RMS")
+
+
+def _number(value):
+    return type(value) in (int, float) and abs(value) <= 1e12 and isfinite(value)
+
+
+def compare_observations(observation, asset):
+    """Compare like-for-like recorded values. Missing units never acquire default thresholds."""
+    observed = observation.get("observations", [])
+    envelope = asset.get("operating_envelope", {})
+    errors, rows = [], []
+    if not observed or not envelope:
+        return rows, ["The observation or asset operating envelope is missing."]
+    seen = set()
+    for item in observed[:30]:
+        metric, unit = item.get("metric", ""), item.get("unit")
+        limit = envelope.get(metric, {})
+        value, threshold = item.get("value"), limit.get("review_threshold")
+        if (
+            not metric
+            or not unit
+            or unit != limit.get("unit")
+            or not (_number(value) and _number(threshold))
+        ):
+            errors.append(
+                f"Confirm the measurement, unit and review threshold for {_metric(metric) or 'the reading'}."
+            )
+            continue
+        try:
+            if datetime.fromisoformat(item["observed_at"]).tzinfo is None:
+                raise ValueError()
+        except (KeyError, ValueError, TypeError):
+            errors.append(f"A timestamp with a time zone is required for {_metric(metric)}.")
+            continue
+        key = (metric, item["observed_at"])
+        if key in seen:
+            errors.append(f"Resolve duplicate readings of {_metric(metric)} at the same time.")
+            continue
+        seen.add(key)
+        rows.append(
+            {
+                "metric": metric,
+                "value": value,
+                "unit": unit,
+                "threshold": threshold,
+                "observed_at": item["observed_at"],
+                "above_threshold": value > threshold,
+            }
+        )
+    for metric in envelope.keys() - {row["metric"] for row in rows}:
+        errors.append(f"Provide a valid reading for {_metric(metric)}.")
+    if len(observed) > 30:
+        errors.append("Narrow this report to at most 30 measurements.")
+    return rows, errors
+
+
+class DeterministicKnowledgeRetrievalEngine:
     def __init__(self, repo=None, policy_engine=None, audit_service=None):
         self.repo = repo or get_repository()
         self.policy = policy_engine or PolicyEngine(self.repo)
         self.audit = audit_service or AuditService(self.repo)
-        self._sources: Dict[str, Dict[str, Any]] = {}
-        self._initialize_knowledge_base()
 
-    def _initialize_knowledge_base(self):
-        # 1. Incident Log
-        inc_file = ROOT / "data" / "synthetic" / "incidents.json"
-        inc_records = []
-        if inc_file.exists():
-            inc_data = json.loads(inc_file.read_text(encoding="utf-8"))
-            inc_records = inc_data.get("records", [])
+    def _open(self, p, source_id, purpose, *, task_id=None, trace_id=None, scope=None):
+        key = tenant_key(p.tenant_id, source_id)
+        node = self.repo.get("graph_nodes", key)
+        action = "memory.read" if source_id.startswith("memory:") else "source.read"
+        decision = self.policy.evaluate(
+            p, action, source_id, purpose, {"node": node, "task_id": task_id, "delegation": scope}
+        )
+        allowed = decision.decision == "ALLOW"
+        self.audit.record_event(
+            "SOURCE_READ_AUTHORIZED" if allowed else "SOURCE_READ_DENIED",
+            p.principal_id,
+            task_id=task_id,
+            trace_id=trace_id,
+            tenant_id=p.tenant_id,
+            action=action,
+            resource_id=source_id if allowed else None,
+            policy_decision=decision.decision,
+            reason_code=decision.reason_code,
+            details={"policy_id": decision.policy_id, "decision_id": decision.decision_id},
+        )
+        if not allowed:
+            raise PolicyDeniedError("Source access changed during retrieval")
+        if node["document_key"] in {"attachments", "memory"}:
+            return node, {}
+        doc = self.repo.get("sources", tenant_key(p.tenant_id, node["document_key"]))
+        if not doc:
+            return node, {}
+        if doc.get("tenant_id") != p.tenant_id or not record_visible(
+            p, doc, purpose, node["classification"]
+        ):
+            raise PolicyDeniedError("Source scope does not match the permitted route")
+        return node, doc
 
-        self.register_source({
-            "source_id": "source:incident-log",
-            "title": "Plant Incident Log",
-            "tenant_id": "demo-enterprise",
-            "classification": ClassificationLevel.INTERNAL.value,
-            "status": "ACTIVE",
-            "revision": "1.0",
-            "trust_score": 0.98,
-            "allowed_roles": ["operator", "supervisor", "runtime_admin"],
-            "records": inc_records
-        })
-
-        # 2. Asset Registry
-        asset_file = ROOT / "data" / "synthetic" / "assets.json"
-        asset_records = []
-        if asset_file.exists():
-            asset_data = json.loads(asset_file.read_text(encoding="utf-8"))
-            asset_records = asset_data.get("records", [])
-
-        self.register_source({
-            "source_id": "source:asset-registry",
-            "title": "Enterprise Asset Registry",
-            "tenant_id": "demo-enterprise",
-            "classification": ClassificationLevel.INTERNAL.value,
-            "status": "ACTIVE",
-            "revision": "2026.4",
-            "trust_score": 0.99,
-            "allowed_roles": ["operator", "supervisor", "runtime_admin"],
-            "records": asset_records
-        })
-
-        # 3. Maintenance History
-        mnt_file = ROOT / "data" / "synthetic" / "maintenance_history.json"
-        mnt_records = []
-        if mnt_file.exists():
-            mnt_data = json.loads(mnt_file.read_text(encoding="utf-8"))
-            mnt_records = mnt_data.get("records", [])
-
-        self.register_source({
-            "source_id": "source:maintenance-history",
-            "title": "Equipment Maintenance Log",
-            "tenant_id": "demo-enterprise",
-            "classification": ClassificationLevel.INTERNAL.value,
-            "status": "ACTIVE",
-            "revision": "1.2",
-            "trust_score": 0.96,
-            "allowed_roles": ["operator", "supervisor", "runtime_admin"],
-            "records": mnt_records
-        })
-
-        # 4. Current SOP
-        sop_curr_file = ROOT / "data" / "sops" / "SOP-MNT-014-current.md"
-        sop_curr_text = sop_curr_file.read_text(encoding="utf-8") if sop_curr_file.exists() else ""
-        self.register_source({
-            "source_id": "source:sop-current",
-            "title": "SOP-MNT-014 Pump Vibration Assessment",
-            "tenant_id": "demo-enterprise",
-            "classification": ClassificationLevel.INTERNAL.value,
-            "status": "ACTIVE",
-            "revision": "3.2",
-            "effective_date": "2026-09-01",
-            "trust_score": 0.99,
-            "allowed_roles": ["operator", "supervisor", "runtime_admin"],
-            "raw_text": sop_curr_text,
-            "records": [
+    def catalogue(self, p):
+        out = {}
+        for key, purpose in (
+            ("source:incident-log", "incident_investigation"),
+            ("source:inspection-register", "inspection_maintenance"),
+        ):
+            if self.policy.evaluate(p, "source.read", key, purpose).decision != "ALLOW":
+                continue
+            node, doc = self._open(p, key, purpose)
+            out[purpose] = [
                 {
-                    "section": "Required Checks",
-                    "content": "Verify SOP status, revision (3.2) and effective date (2026-09-01) before using it. Review operating envelope: vibration threshold 7.0 mm/s, bearing temperature threshold 80.0 degC.",
-                    "location": "SOP-MNT-014 Sec 2"
-                },
-                {
-                    "section": "Escalation & Approvals",
-                    "content": "A maintenance request may be drafted but must not be submitted until Supervisor approval. Physical actuation/shutdown is strictly unsupported.",
-                    "location": "SOP-MNT-014 Sec 3"
+                    k: row.get(k)
+                    for k in ("incident_id", "asset_id", "inspection_id", "reported_at", "site")
                 }
-            ]
-        })
-
-        # 5. Obsolete SOP (for stale detection)
-        sop_obs_file = ROOT / "data" / "sops" / "SOP-MNT-014-obsolete.md"
-        sop_obs_text = sop_obs_file.read_text(encoding="utf-8") if sop_obs_file.exists() else ""
-        self.register_source({
-            "source_id": "source:sop-obsolete",
-            "title": "SOP-MNT-014 (Obsolete Rev 2.1)",
-            "tenant_id": "demo-enterprise",
-            "classification": ClassificationLevel.INTERNAL.value,
-            "status": "OBSOLETE",
-            "revision": "2.1",
-            "effective_date": "2025-02-01",
-            "trust_score": 0.40,
-            "allowed_roles": ["operator", "supervisor", "runtime_admin"],
-            "raw_text": sop_obs_text,
-            "records": [
-                {
-                    "section": "Obsolete Notice",
-                    "content": "Superseded by Revision 3.2. Intentionally omits mandatory revision date check.",
-                    "location": "SOP-MNT-014 Rev 2.1"
-                }
-            ]
-        })
-
-        # 6. Confidential Vendor Contract
-        vnd_file = ROOT / "data" / "synthetic" / "vendor_contracts.json"
-        vnd_records = []
-        if vnd_file.exists():
-            vnd_data = json.loads(vnd_file.read_text(encoding="utf-8"))
-            vnd_records = vnd_data.get("records", [])
-
-        self.register_source({
-            "source_id": "source:vendor-contract",
-            "title": "Vendor Warranty & Inspection Agreement (Asterion)",
-            "tenant_id": "demo-enterprise",
-            "classification": ClassificationLevel.CONFIDENTIAL.value,
-            "status": "ACTIVE",
-            "revision": "2026-A",
-            "trust_score": 0.95,
-            "allowed_roles": ["supervisor", "runtime_admin"],
-            "records": vnd_records
-        })
-
-    def register_source(self, metadata: Dict[str, Any]):
-        sid = metadata["source_id"]
-        self._sources[sid] = dict(metadata)
-
-    def update_source_status(self, source_id: str, status: str):
-        if source_id in self._sources:
-            self._sources[source_id]["status"] = status
-
-    def get_source(self, source_id: str) -> Optional[Dict[str, Any]]:
-        return self._sources.get(source_id)
-
-    def list_sources(self, tenant_id: str) -> List[Dict[str, Any]]:
-        return [dict(s) for s in self._sources.values() if s.get("tenant_id") == tenant_id]
+                for row in doc.get("records", [])
+                if record_visible(p, row, purpose, node["classification"])
+            ][:100]
+        return out
 
     def retrieve(
         self,
-        query: str,
-        principal: Principal,
-        task_id: Optional[str] = None,
-        purpose: str = "incident_investigation",
-        max_results: int = 10
-    ) -> RetrievalResult:
-        if not principal or not principal.principal_id:
-            from backend.app.core.errors import AuthenticationError
-            raise AuthenticationError("Cannot retrieve evidence without authenticated principal identity")
+        query,
+        principal,
+        task_id=None,
+        purpose="incident_investigation",
+        max_results=30,
+        *,
+        plan=None,
+        route=None,
+        attachment_ids=(),
+        trace_id=None,
+        scope=None,
+    ):
+        from backend.app.services.highways import HighwayResolver
 
-        now = datetime.now(timezone.utc).isoformat()
-        q_lower = query.lower()
-
-        # Step 1: Policy filtering per source
-        permitted_sources: List[str] = []
-        excluded_sources: List[Dict[str, str]] = []
-
-        for sid, src in self._sources.items():
-            # Check tenant isolation
-            if src.get("tenant_id") != principal.tenant_id:
-                continue
-
-            # Check source status - exclude obsolete sources by default unless explicitly asked
-            if src.get("status") == "OBSOLETE" and "obsolete" not in q_lower and "rev 2.1" not in q_lower:
-                excluded_sources.append({
-                    "source_id": sid,
-                    "reason_code": "SOURCE_OBSOLETE"
-                })
-                continue
-
-            if src.get("status") in ["UNAVAILABLE", "DEPRECATED"]:
-                excluded_sources.append({
-                    "source_id": sid,
-                    "reason_code": "SOURCE_UNAVAILABLE"
-                })
-                continue
-
-            # Check authorization through policy engine
-            decision = self.policy.evaluate(
-                principal=principal,
-                action="source.read",
-                resource_id=sid,
-                purpose=purpose
-            )
-
-            if decision.decision == PolicyDecisionEnum.ALLOW:
-                permitted_sources.append(sid)
-            else:
-                excluded_sources.append({
-                    "source_id": sid,
-                    "reason_code": decision.reason_code
-                })
-
-        # Step 2: Extract candidate evidence from permitted sources
-        candidate_evidence: List[EvidenceItem] = []
-
-        for sid in permitted_sources:
-            src = self._sources[sid]
-            trust = src.get("trust_score", 0.90)
-
-            if sid == "source:incident-log":
-                for rec in src.get("records", []):
-                    # Check incident matching
-                    inc_id = rec.get("incident_id", "")
-                    asset_id = rec.get("asset_id", "")
-                    content_str = (
-                        f"Incident {inc_id} ({asset_id} at {rec.get('site')}): {rec.get('summary')} "
-                        f"Readings: " + ", ".join([f"{o['metric']}={o['value']} {o['unit']}" for o in rec.get("observations", [])])
-                    )
-                    relevance = 0.95 if (inc_id.lower() in q_lower or asset_id.lower() in q_lower or "incident" in q_lower or "vibration" in q_lower) else 0.70
-                    candidate_evidence.append(EvidenceItem(
-                        evidence_id=f"evi_{uuid.uuid4().hex[:10]}",
-                        source_id=sid,
-                        source_title=src["title"],
-                        source_revision=src["revision"],
-                        classification=src["classification"],
-                        content=content_str,
-                        location=f"Record {inc_id}",
-                        relevance_score=relevance,
-                        confidence=trust,
-                        retrieved_at=now,
-                        provenance={"tenant_id": principal.tenant_id, "principal_id": principal.principal_id, "query": query}
-                    ))
-
-            elif sid == "source:asset-registry":
-                for rec in src.get("records", []):
-                    asset_id = rec.get("asset_id", "")
-                    env = rec.get("operating_envelope", {})
-                    vib_thresh = env.get("vibration_rms", {}).get("review_threshold")
-                    temp_thresh = env.get("bearing_temperature", {}).get("review_threshold")
-                    content_str = (
-                        f"Asset {asset_id} ({rec.get('asset_type')} at {rec.get('site')}): Status {rec.get('status')}. "
-                        f"Operating Review Envelope: vibration_rms <= {vib_thresh} mm/s, bearing_temperature <= {temp_thresh} degC."
-                    )
-                    relevance = 0.95 if (asset_id.lower() in q_lower or "envelope" in q_lower or "threshold" in q_lower or "asset" in q_lower) else 0.65
-                    candidate_evidence.append(EvidenceItem(
-                        evidence_id=f"evi_{uuid.uuid4().hex[:10]}",
-                        source_id=sid,
-                        source_title=src["title"],
-                        source_revision=src["revision"],
-                        classification=src["classification"],
-                        content=content_str,
-                        location=f"Asset {asset_id}",
-                        relevance_score=relevance,
-                        confidence=trust,
-                        retrieved_at=now,
-                        provenance={"tenant_id": principal.tenant_id, "principal_id": principal.principal_id, "query": query}
-                    ))
-
-            elif sid == "source:maintenance-history":
-                for rec in src.get("records", []):
-                    content_str = (
-                        f"Maintenance Event {rec.get('record_id')} for {rec.get('asset_id')} on {rec.get('date')}: "
-                        f"{rec.get('summary')} (Outcome: {rec.get('outcome')})"
-                    )
-                    relevance = 0.90 if ("maintenance" in q_lower or "history" in q_lower or rec.get("asset_id", "").lower() in q_lower) else 0.60
-                    candidate_evidence.append(EvidenceItem(
-                        evidence_id=f"evi_{uuid.uuid4().hex[:10]}",
-                        source_id=sid,
-                        source_title=src["title"],
-                        source_revision=src["revision"],
-                        classification=src["classification"],
-                        content=content_str,
-                        location=rec.get("record_id"),
-                        relevance_score=relevance,
-                        confidence=trust,
-                        retrieved_at=now,
-                        provenance={"tenant_id": principal.tenant_id, "principal_id": principal.principal_id, "query": query}
-                    ))
-
-            elif sid == "source:sop-current":
-                for rec in src.get("records", []):
-                    content_str = f"SOP-MNT-014 Rev 3.2 [{rec.get('section')}]: {rec.get('content')}"
-                    relevance = 0.95 if ("sop" in q_lower or "mnt-014" in q_lower or "procedure" in q_lower or "vibration" in q_lower) else 0.65
-                    candidate_evidence.append(EvidenceItem(
-                        evidence_id=f"evi_{uuid.uuid4().hex[:10]}",
-                        source_id=sid,
-                        source_title=src["title"],
-                        source_revision=src["revision"],
-                        classification=src["classification"],
-                        content=content_str,
-                        location=rec.get("location"),
-                        relevance_score=relevance,
-                        confidence=trust,
-                        retrieved_at=now,
-                        provenance={"tenant_id": principal.tenant_id, "principal_id": principal.principal_id, "effective_date": "2026-09-01"}
-                    ))
-
-            elif sid == "source:vendor-contract":
-                for rec in src.get("records", []):
-                    content_str = (
-                        f"Vendor Contract {rec.get('contract_id')} ({rec.get('vendor')} for {rec.get('asset_id')}): "
-                        f"{rec.get('terms_summary')} [CONFIDENTIAL]"
-                    )
-                    relevance = 0.95 if ("vendor" in q_lower or "contract" in q_lower or "warranty" in q_lower or rec.get("asset_id", "").lower() in q_lower) else 0.60
-                    candidate_evidence.append(EvidenceItem(
-                        evidence_id=f"evi_{uuid.uuid4().hex[:10]}",
-                        source_id=sid,
-                        source_title=src["title"],
-                        source_revision=src["revision"],
-                        classification=src["classification"],
-                        content=content_str,
-                        location=rec.get("contract_id"),
-                        relevance_score=relevance,
-                        confidence=trust,
-                        retrieved_at=now,
-                        provenance={"tenant_id": principal.tenant_id, "principal_id": principal.principal_id, "classification": "CONFIDENTIAL"}
-                    ))
-
-        # Step 3: Ranking
-        # Combined score = 0.6 * relevance + 0.4 * confidence
-        candidate_evidence.sort(key=lambda ev: (0.6 * ev.relevance_score + 0.4 * ev.confidence), reverse=True)
-        ranked_evidence = candidate_evidence[:max_results]
-
-        # Step 4: Record Audit Event
-        self.audit.record_event(
-            event_type="EVIDENCE_RETRIEVED",
-            principal_id=principal.principal_id,
-            task_id=task_id,
-            action="highways.retrieve",
-            policy_decision="ALLOW",
-            reason_code="PERMITTED_EVIDENCE_RETRIEVAL",
-            tenant_id=principal.tenant_id,
-            details={
-                "query": query,
-                "permitted_source_count": len(permitted_sources),
-                "excluded_source_count": len(excluded_sources),
-                "evidence_count": len(ranked_evidence),
-                "permitted_sources": permitted_sources,
-                "excluded_sources": excluded_sources
-            }
-        )
-
-        return RetrievalResult(
+        plan = plan or make_plan(query, purpose=purpose, attachments=bool(attachment_ids))
+        resolver = HighwayResolver(self.repo, self.policy)
+        route = route or resolver.resolve_routes(principal, task_id or "preview", plan=plan)
+        if (
+            route["principal_id"] != principal.principal_id
+            or route["purpose"] != plan.purpose
+            or route["status"] != "RESOLVED"
+        ):
+            raise PolicyDeniedError("No complete authorised route is available")
+        if route["graph_version"] != resolver.get_version(principal)["version"]:
+            raise ConflictError("Graph changed before retrieval. Run this request again.")
+        result = RetrievalResult(
             task_id=task_id,
             query=query,
             principal_id=principal.principal_id,
             tenant_id=principal.tenant_id,
-            permitted_sources=permitted_sources,
-            excluded_sources=excluded_sources,
-            evidence=ranked_evidence,
+            permitted_sources=route["permitted_sources"],
+            excluded_sources=route["excluded_candidates"],
+            retrieved_at=now_iso(),
             ranking_explanation={
-                "ranking_algorithm": "deterministic_weighted",
-                "weights": {"relevance": 0.60, "confidence": 0.40},
-                "total_candidates": len(candidate_evidence),
-                "returned_candidates": len(ranked_evidence)
+                "graph_version": route["graph_version"],
+                "route_id": route["route_id"],
             },
-            retrieved_at=now
+            asset_id=plan.asset_id,
+            incident_id=plan.incident_id,
         )
+        chosen = {c["capability"]: c for c in route["selected_paths"]}
+        p = principal
+
+        def load(cap):
+            path = chosen[cap]["path"]
+            node, doc = self._open(
+                p, path[-1], plan.purpose, task_id=task_id, trace_id=trace_id, scope=scope
+            )
+            rows = [
+                row
+                for row in doc.get("records", [])
+                if record_visible(p, row, plan.purpose, node["classification"])
+            ]
+            return node, doc, rows
+
+        def add(node, row, location, text, *, context_only=False):
+            if len(result.evidence) >= min(max_results, 40):
+                return
+            digest = fingerprint(row)
+            source = node["node_id"]
+            revision = node.get("revision") or row.get("revision") or digest[:10]
+            result.evidence.append(
+                EvidenceItem(
+                    evidence_id="ev_" + fingerprint([source, location, digest])[:14],
+                    source_id=source,
+                    source_title=node["name"],
+                    source_revision=revision,
+                    classification=node["classification"],
+                    content=text[:2400],
+                    location=location,
+                    relevance_score=next(
+                        c["score"] for c in chosen.values() if c["path"][-1] == source
+                    ),
+                    retrieved_at=result.retrieved_at,
+                    context_only=context_only,
+                    provenance={
+                        "record_id": location,
+                        "timestamp": _time(row),
+                        "sha256": digest,
+                        "synthetic": bool(node.get("synthetic")),
+                        "route_id": route["route_id"],
+                    },
+                )
+            )
+
+        primary = (
+            "incident_research" if plan.purpose == "incident_investigation" else "inspection_record"
+        )
+        primary_node, _, records = load(primary)
+        records = [
+            r
+            for r in records
+            if (not plan.incident_id or r.get("incident_id") == plan.incident_id)
+            and (not plan.asset_id or r.get("asset_id") == plan.asset_id)
+        ]
+        if not (plan.incident_id or plan.asset_id) or len(records) != 1:
+            result.issues.append(
+                "Select a single matching incident or inspected asset from the workspace."
+            )
+            return result
+        record = records[0]
+        result.asset_id = record["asset_id"]
+        result.incident_id = record.get("incident_id")
+        result.inspection_id = record.get("inspection_id")
+        location = result.incident_id or result.inspection_id
+        facts = [
+            f"{_metric(row.get('metric', ''))} {row.get('value', '?')} {row.get('unit', '?')} at {row.get('observed_at', '?')}"
+            for row in record.get("observations", [])[:30]
+        ]
+        add(
+            primary_node,
+            record,
+            location,
+            f"{result.asset_id} · {record['summary']} " + ". ".join(facts),
+        )
+        asset_node, _, rows = load("asset_context")
+        assets = [row for row in rows if row.get("asset_id") == result.asset_id]
+        if len(assets) != 1:
+            result.issues.append("No unique authorised asset record matches the report.")
+            return result
+        asset = assets[0]
+        limits = [
+            f"{_metric(k)} {v.get('review_threshold', '?')} {v.get('unit', '?')}"
+            for k, v in asset.get("operating_envelope", {}).items()
+        ]
+        add(
+            asset_node,
+            asset,
+            result.asset_id,
+            f"{asset['site']} · {asset['asset_type'].replace('_', ' ')}. "
+            + "Review thresholds: "
+            + ", ".join(limits),
+        )
+        result.observations, errors = compare_observations(record, asset)
+        result.issues.extend(errors)
+        if asset.get("site") != record.get("site"):
+            result.issues.append("The asset and report identify different sites.")
+        sop_node, sop, _ = load("procedure_check")
+        current = (
+            sop.get("status") == "CURRENT"
+            and sop.get("asset_id") == result.asset_id
+            and sop.get("revision") == sop_node.get("revision")
+            and sop.get("content")
+            and sop.get("effective_date") == sop_node.get("effective_date")
+        )
+        try:
+            current = (
+                current
+                and date.fromisoformat(sop["effective_date"]) <= datetime.now(timezone.utc).date()
+            )
+        except (ValueError, KeyError, TypeError):
+            current = False
+        if current:
+            result.procedure = {
+                k: sop[k] for k in ("document_id", "revision", "status", "effective_date")
+            }
+            add(sop_node, sop, sop["document_id"], sop["content"])
+        else:
+            result.issues.append(
+                "A current procedure with a matching revision and effective date is required."
+            )
+        history_node, history, rows = load("maintenance_history")
+        if "records" not in history:
+            result.issues.append("Maintenance history is unavailable.")
+        for row in sorted(rows, key=lambda r: r["date"], reverse=True):
+            if row["asset_id"] == result.asset_id:
+                add(
+                    history_node,
+                    row,
+                    row["record_id"],
+                    f"{row['date']} · {row['summary']} {row['outcome'].replace('_', ' ').lower()}.",
+                )
+                if len(result.evidence) >= 10:
+                    break
+        if "inspection_record" in chosen and primary != "inspection_record":
+            node, _, rows = load("inspection_record")
+            for row in rows:
+                if row["asset_id"] == result.asset_id:
+                    add(node, row, row["inspection_id"], row["summary"], context_only=True)
+                    break
+        if "commercial_context" in chosen:
+            node, _, rows = load("commercial_context")
+            for row in rows:
+                if row["asset_id"] == result.asset_id:
+                    add(
+                        node,
+                        row,
+                        row["contract_id"],
+                        f"{row['vendor']} · {row['terms_summary']}",
+                        context_only=True,
+                    )
+        if attachment_ids and "attachments" in chosen:
+            node, _, _ = load("attachments")
+            for file_id in attachment_ids:
+                meta = owned_attachment(self.repo, p, file_id)
+                excerpt = meta["excerpt"] or "Reference only. No text was extracted."
+                add(node, meta, file_id, f"{meta['filename']} · {excerpt}", context_only=True)
+        if "reviewed_memory" in chosen:
+            node, _, _ = load("reviewed_memory")
+            rows = self.repo.list(
+                "memory",
+                {"tenant_id": p.tenant_id, "asset_id": result.asset_id, "status": "APPROVED"},
+            )
+            for row in sorted(rows, key=lambda x: x["created_at"], reverse=True)[:3]:
+                if (
+                    matches_work(p, row)
+                    and row["classification"] == "INTERNAL"
+                    and datetime.fromisoformat(row["expires_at"]) > datetime.now(timezone.utc)
+                ):
+                    add(node, row, row["memory_id"], row["summary"], context_only=True)
+        self.audit.record_event(
+            "EVIDENCE_ASSEMBLED",
+            p.principal_id,
+            task_id=task_id,
+            trace_id=trace_id,
+            tenant_id=p.tenant_id,
+            action="evidence.assemble",
+            details={
+                "evidence": [
+                    {
+                        "evidence_id": e.evidence_id,
+                        "source": e.source_id,
+                        "revision": e.source_revision,
+                        "sha256": e.provenance["sha256"],
+                    }
+                    for e in result.evidence
+                ],
+                "issues": len(result.issues),
+                "route_id": route["route_id"],
+            },
+        )
+        return result
