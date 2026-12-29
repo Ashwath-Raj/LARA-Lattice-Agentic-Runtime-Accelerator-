@@ -95,6 +95,8 @@ GOBOXD_KILL_SWITCH=true
 | Signed-in `GET /api/v1/health/runtime» | Model profile, store types, graph version and sandbox availability. Ollama is checked against its catalogue. Hosted models report configuration without spending tokens. |
 | `X-Request-ID» and `X-Trace-ID» | Correlate API failures with logs. Use the case trace ID for the full investigation history. |
 
+For development without an explicit secret, SQLite uses a generated key under `LARA_DATA_DIR/.session-key». Other development profiles use a process-local key, so set a shared `SECRET_KEY» for sessions that must span restarts or processes. On Windows, assign the service account exclusive rights to the state directory.
+
 For a local backup, stop the process and copy the complete private data directory together, including any SQLite sidecar files and uploads. Back up external records and objects at a consistent point. Keep model credentials and session secrets outside application exports. The case export is a review artifact and cannot restore a workspace.
 
 During restart LARA recovers queued work. Interrupted model results are never presented as verified. Check any failed attempt and create a linked revision if required. When updating, preserve the previous image, driver settings and a restorable data snapshot. Avoid mixed application revisions sharing a store.

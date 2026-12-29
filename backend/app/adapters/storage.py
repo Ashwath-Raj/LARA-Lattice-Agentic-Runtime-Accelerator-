@@ -8,6 +8,7 @@ from pathlib import Path
 
 from backend.app.core.config import settings
 from backend.app.core.errors import NotFoundError, StorageError
+from backend.app.core.private_files import private_opener
 
 
 def object_key(file_id):
@@ -34,7 +35,7 @@ class LocalStorageAdapter(BaseStorageAdapter):
     def upload_file(self, file_id, content, content_type, filename):
         object_key(file_id)
         try:
-            with (self.upload_dir / file_id).open("xb") as stream:
+            with open(self.upload_dir / file_id, "xb", opener=private_opener) as stream:
                 stream.write(content)
         except OSError as exc:
             raise StorageError("Cannot persist attachment") from exc
@@ -43,7 +44,7 @@ class LocalStorageAdapter(BaseStorageAdapter):
     def download_file(self, file_id):
         object_key(file_id)
         try:
-            with (self.upload_dir / file_id).open("rb") as stream:
+            with open(self.upload_dir / file_id, "rb", opener=private_opener) as stream:
                 return stream.read(settings.MAX_UPLOAD_SIZE_BYTES + 1), "application/octet-stream"
         except FileNotFoundError:
             raise NotFoundError("Attachment unavailable") from None

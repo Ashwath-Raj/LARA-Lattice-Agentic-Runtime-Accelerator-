@@ -7,6 +7,8 @@ from urllib.parse import urlsplit
 from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from backend.app.core.private_files import local_session_key
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -206,7 +208,9 @@ class Settings(BaseSettings):
         return self
 
     def get_secret_key(self) -> str:
-        return self.SECRET_KEY or "lara-local-development-only"
+        return self.SECRET_KEY or local_session_key(
+            self.LARA_DATA_DIR if self.LARA_REPOSITORY == "sqlite" else None
+        )
 
 
 settings = Settings()

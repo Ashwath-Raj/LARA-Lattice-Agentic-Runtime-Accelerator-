@@ -6,6 +6,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 
 from backend.app.core.errors import ConflictError
+from backend.app.core.private_files import private_opener
 from backend.app.repositories.base import BaseRepository, check_expected
 
 _SCHEMA = """
@@ -41,6 +42,9 @@ class SQLRepository(BaseRepository):
         elif path:
             self.path = Path(path)
             self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            # Pre-create before SQLite opens it so even the first bytes are private.
+            with open(self.path, "ab", opener=private_opener):
+                pass
             self.conflict = sqlite3.IntegrityError
         else:
             raise ValueError("Supply a database URL or SQLite path")

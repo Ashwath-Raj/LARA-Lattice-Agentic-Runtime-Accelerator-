@@ -25,6 +25,10 @@ frontend/dist/
 *.sqlite3*
 *.pem
 *.key
+*.p12
+*.pfx
+.session-key
+.lara-install
 *.tsbuildinfo
 .ruff_cache/
 
