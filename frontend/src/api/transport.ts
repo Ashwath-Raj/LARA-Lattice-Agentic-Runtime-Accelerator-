@@ -1,31 +1,5 @@
-/**
- * LARA HTTP Transport
- * Centralized typed fetch wrapper for LARA runtime API.
- * Supports explicit data mode (VITE_LARA_DATA_MODE: 'api' | 'mock').
- * Defaults to 'mock' in test runner environments, 'api' in live application environments.
- * Never silently swallows errors or falls back to mock data when in 'api' mode.
- */
-
-import { LaraApiError, LaraErrorEnvelope } from './errors';
-
-export type DataMode = 'api' | 'mock';
-
-// Runtime data mode with default initialized from environment variable
-let runtimeDataMode: DataMode =
-  (import.meta.env?.VITE_LARA_DATA_MODE as DataMode) ||
-  (import.meta.env?.MODE === 'test' ? 'mock' : 'api');
-
-export function getDataMode(): DataMode {
-  return runtimeDataMode;
-}
-
-export function setDataMode(mode: DataMode): void {
-  runtimeDataMode = mode;
-}
-
-export function isMockMode(): boolean {
-  return runtimeDataMode === 'mock';
-}
+/** Same-origin workbench transport with standard LARA error envelopes. */
+import { LaraApiError, type LaraErrorEnvelope } from './errors'
 
 const DEFAULT_API_BASE = '/api/v1';
 

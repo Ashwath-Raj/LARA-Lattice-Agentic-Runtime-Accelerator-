@@ -1,64 +1,43 @@
-import { describe, it, expect } from 'vitest';
-import { api } from '../api/client';
+import { it,expect } from 'vitest'
+import { render, screen,fireEvent } from '@testing-library/react'
+import App from '../App'
+import {runtime,operator,supervisor,admin} from '../test/runtime'
+import type {Approval} from '../api/domain'
 
-describe('Evolution Engine & Governance Logic', () => {
-  it('runs evaluation suite and verifies all test cases pass', async () => {
-    const proposals = await api.getEvolutionProposals();
-    expect(proposals.length).toBeGreaterThan(0);
-
-    const evaluated = await api.evaluateCandidate(proposals[0].proposal_id);
-    expect(evaluated.evaluation_status).toBe('PASSED');
-    expect(evaluated.evaluation_results.length).toBe(6);
-    expect(evaluated.evaluation_results.every((r) => r.status === 'PASSED')).toBe(true);
-  });
-
-  it('enforces separation of duties on action approvals', async () => {
-    // Switch to Operator
-    await api.demoLogin('usr_operator_01');
-
-    const approvals = await api.getApprovals();
-    const pending = approvals.find((a) => a.status === 'PENDING');
-    expect(pending).toBeDefined();
-
-    // Operator cannot approve
-    await expect(
-      api.decideApproval(pending!.approval_id, {
-        decision: 'APPROVE',
-        reason: 'Operator trying to self-approve',
-      })
-    ).rejects.toThrow(/Access Denied/i);
-
-    // Switch to Supervisor
-    await api.demoLogin('usr_supervisor_01');
-    const decided = await api.decideApproval(pending!.approval_id, {
-      decision: 'APPROVE',
-      reason: 'Supervisor approved after reviewing SOP-MNT-014 Rev 3.2',
-    });
-    expect(decided.status).toBe('APPROVED');
-  });
-
-  it('enforces that only Runtime Admin can promote evolution candidates', async () => {
-    const proposals = await api.getEvolutionProposals();
-    const target = proposals[0];
-
-    // Operator cannot promote
-    await api.demoLogin('usr_operator_01');
-    await expect(
-      api.approveCandidate(target.proposal_id, 'Should fail as operator')
-    ).rejects.toThrow(/Access Denied/i);
-
-    // Supervisor cannot promote
-    await api.demoLogin('usr_supervisor_01');
-    await expect(
-      api.approveCandidate(target.proposal_id, 'Should fail as supervisor')
-    ).rejects.toThrow(/Access Denied/i);
-
-    // Runtime Admin can promote
-    await api.demoLogin('usr_admin_01');
-    const promoted = await api.approveCandidate(
-      target.proposal_id,
-      'Administrator verified all test cases pass'
-    );
-    expect(promoted.status).toBe('PROMOTED');
-  });
-});
+function review(canDecide:boolean) {
+ history.replaceState(null,'','/app/approvals?id=approval_1')
+ const row:Approval={approval_id:'approval_1',task_id:'tsk_0000000000000000',trace_id:'trace_1',title:'Inspection review',asset_id:'FAN-31',
+ owner_name:operator.display_name,requested_by:operator.principal_id,action:'maintenance_request.request',risk:'HIGH',status:'PENDING',
+ can_decide:canDecide,created_at:'2026-01-01T00:00:00Z',expires_at:'2036-01-01T00:00:00Z',policy_id:'review-policy',reason_code:'SUPERVISOR_REQUIRED',decision_id:'decision-1',package_hash:'digest',redacted:false}
+ return runtime(canDecide?supervisor:operator,{'/approvals':()=>Response.json([row]),'/approvals/approval_1':()=>Response.json(row)})
+}
+it('does not offer the requester a decision',async()=>{
+ review(false)
+ render(<App/>)
+ expect(await screen.findByText(/different supervisor must decide/)).toBeVisible()
+ expect(screen.queryByRole('button',{name:'Approve simulation'})).toBeNull()
+})
+it('requires a reason and confirmation before sending a supervisor decision',async()=>{
+ const calls=review(true)
+ render(<App/>)
+ const approve=await screen.findByRole('button',{name:'Approve simulation'})
+ expect(approve).toBeDisabled()
+ fireEvent.change(screen.getByRole('textbox',{name:/Reason for your decision/}),{target:{value:'Reviewed the current record.'}})
+ fireEvent.click(approve)
+ expect(screen.getByRole('button',{name:'Confirm approval'})).toBeVisible()
+ expect(calls.some(c=>c.path.endsWith('/decision'))).toBe(false)
+})
+it('blocks direct navigation to evolution controls by an operator',async()=>{
+ history.replaceState(null,'','/app/evolution')
+ const calls=runtime()
+ render(<App/>)
+ expect(await screen.findByText('Page unavailable')).toBeVisible()
+ expect(calls.some(c=>c.path.startsWith('/evolution/'))).toBe(false)
+})
+it('displays real signal state for administrators without automatically evaluating a candidate',async()=>{
+ history.replaceState(null,'','/app/evolution')
+ const calls=runtime(admin)
+ render(<App/>)
+ expect(await screen.findByText('No signals recorded')).toBeVisible()
+ expect(calls.some(c=>c.path.endsWith('/evaluate'))).toBe(false)
+})
