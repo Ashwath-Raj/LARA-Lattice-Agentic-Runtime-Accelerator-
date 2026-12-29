@@ -1,6 +1,6 @@
 # Continuous integration and delivery
 
-[Build history](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/actions/workflows/portable-build.yml) · [Prepare a release draft](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/actions/workflows/prepare-release.yml) · [Release checklist](../checklists/RELEASE_AND_DEMO.md)
+[Build history](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/actions/workflows/portable-build.yml) · [Release history and recovery](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/actions/workflows/prepare-release.yml) · [Release checklist](../checklists/RELEASE_AND_DEMO.md)
 
 LARA delivers two installation formats on GitHub. The ZIP runs on machines with Python. The container export loads into a Linux AMD64 Docker engine without a separate registry. Deployment to an operational workspace remains a decision for the operator of that environment.
 
@@ -11,8 +11,8 @@ LARA delivers two installation formats on GitHub. The ZIP runs on machines with 
 | Pull request or merge queue targeting `main` | Tests the proposed merge. **LARA quality gate** reports the combined result. |
 | Push to `main` or manual build on `main` | Runs the same checks. Successful delivery signs the package digests and retains the ZIP, image and checksum file for 14 days. |
 | Manual build on another branch | Exercises the same pipeline without signing or release permissions. |
-| **Prepare release draft** on `main` | Verifies the current build. Choose **verify only** to rehearse without changing GitHub releases. |
-| Stable GitHub release published | [Verify public downloads](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/actions/workflows/verify-release.yml) checks all five public files. Rerun manually with `latest` or a specific tag. |
+| **Release LARA** after signed delivery | Checks the version PR, publishes verified packages as Latest and validates the public downloads. Manual runs default to read-only verification. |
+| Stable GitHub release published | [Verify public downloads](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/actions/workflows/verify-release.yml) checks the five versioned files and the three current download aliases. Rerun manually with `latest` or a specific tag. |
 
 The [CI workflow](../.github/workflows/portable-build.yml) keeps the build jobs independent so that one failed platform does not hide the others.
 
@@ -28,8 +28,13 @@ flowchart LR
     Mac --> Gate
     Windows --> Gate
     Gate -->|main only| Sign[Attest packages]
-    Sign -->|manual| Draft[Verify and stage]
-    Draft -->|maintainer publishes| Check[Check public downloads]
+    Sign --> Plan{Release state}
+    Plan -->|Ordinary PR| Version[Update versions and links]
+    Version --> Branch[Full CI and protected version PR]
+    Branch -->|Merged| Gate
+    Plan -->|Version PR| Draft[Verify attestations and upload]
+    Draft --> Latest[Publish as Latest]
+    Latest --> Check[Check public downloads]
 ```
 
 - **Runtime and API** runs actionlint, ShellCheck, Ruff, Python compilation and pytest. It checks generated contracts, version numbers, release notes and README download paths.
@@ -47,7 +52,7 @@ GitHub requires an up-to-date pull request, including for administrators. The [b
 
 GitHub waits for branch protection before merging. Squash and rebase merging are disabled so the original commits keep their identities. A failed check, conflict or outdated head can hold the merge. Fix the issue on the PR branch and let CI run again. Disable auto-merge on the PR to hold it for review. Ordinary pushes do not re-enable a manually disabled request.
 
-A merge performed by GitHub Actions can suppress the usual push workflow. [Deliver auto-merged main](../.github/workflows/auto-merge-delivery.yml) checks the PR after successful CI or enrollment, reads the merge commit and requests a build only if it is still the tip of `main` and no build exists for that merge. The job accepts no checkout, cache or PR artifacts. Its Actions write permission is used to dispatch **Portable CI and delivery** on `main`. If delivery is interrupted, run that workflow manually on `main` before preparing a release.
+A merge performed by GitHub Actions can suppress the usual push workflow. [Deliver auto-merged main](../.github/workflows/auto-merge-delivery.yml) checks the PR after successful CI or enrollment, reads the merge commit and requests a build only if it is still the tip of `main` and no build exists for that merge. The job accepts no checkout, cache or PR artifacts. Its Actions write permission is used to dispatch **Portable CI and delivery** on `main`. If delivery is interrupted, run that workflow manually on `main` to resume delivery.
 
 Same-repository PRs retain a review ZIP for seven days. Fork PRs retain a ZIP for one day to support the installer checks. Treat all PR artifacts as untrusted. A PR's `REVISION` can refer to a temporary merge commit. Deploy only a verified build from `main`.
 
@@ -112,24 +117,40 @@ The [image overlay](../compose.image.yaml) uses the loaded image and the same lo
 
 ## Promote a checked build
 
-1. Choose an unused version. Align the runtime, frontend package and lockfile, generated contracts, README links and `docs/releases/<version>.md`. See the [2.1.0 notes](releases/2.1.0.md).
-2. Merge and wait for **Attest main builds and deliver checksums**. Open **Actions → Prepare release draft → Run workflow** on `main`. Leave the run ID empty to select the latest successful delivery of the current commit, or enter an exact numeric run ID.
-3. Select **verify only** to rehearse. The summary shows the build, commit, hashes and whether the version is already in use. This path has read-only permissions and can check a build even when its version has already shipped.
-4. Run again with **verify only** cleared to create a draft. The write job checks the two downloads against the digest of the verified checksum file, rechecks the branch and refuses an existing release, draft or tag. Review the draft assets, commit and notes against the [checklist](../checklists/RELEASE_AND_DEMO.md) before you publish.
-5. Open **Verify public downloads** after publication. Its [verifier](../.github/workflows/verify-release.yml) fetches the ZIP, Docker archive, checksums and both source archives through public HTTPS links without download credentials. It verifies package attestations, SHA-256, release metadata, ZIP contents, image identity and both source trees against the tag commit. No downloaded code runs in this job.
+Every ordinary PR merged into `main` starts an automatic stable release. It uses the repository’s built-in GitHub token. The [release workflow](../.github/workflows/prepare-release.yml) runs after a successful **Portable CI and delivery** run on protected `main`, including builds dispatched after automatic merges.
 
-From a checkout with the GitHub CLI, these commands run the read-only checks. The second command can also target a historical tag.
+### Choose the version
+
+Use the PR title and commit messages to describe the change. The [version calculator](../scripts/release_version.py) takes the highest applicable change. A single maintainer label overrides detection. Conflicting version labels stop the release until corrected.
+
+| Change | Example | Override | Starting at 2.1.0 |
+| --- | --- | --- | --- |
+| Breaking change | `feat(api)!: replace the export format` or a `BREAKING CHANGE:` footer | `semver:major` | 3.0.0 |
+| Backwards-compatible feature | `feat(ui): filter the queue by asset` | `semver:minor` | 2.2.0 |
+| Fix, documentation, CI or other maintenance | `fix: preserve the selected case` | `semver:patch` | 2.1.1 |
+
+The calculator also accepts `BREAKING-CHANGE:` and reads breaking-change lines in the PR description. Use a draft while deciding on the title or label. Leave version files to the workflow.
+
+### From merge to download
+
+1. The [planner](../scripts/plan_release.py) reads the first-parent history after the last processed merge in [release state](../.github/release.json). It selects the oldest outstanding PR. When several PRs arrive together the next successful delivery continues from that point. Bot version PRs advance the record without triggering another bump.
+2. The [version job](../.github/scripts/release-pr.sh) stages nine files on a dedicated branch. These cover the frontend package and lockfile, runtime, OpenAPI JSON and YAML, preview title, release state, release notes and pinned README links. The demo seed version stays independent.
+3. The job explicitly dispatches the normal CI workflow on the candidate commit. This avoids depending on workflow approval for bot-created PR events. After CI passes it opens a protected PR and requests a merge commit for that exact head. A changed head, outdated base or unsatisfied branch rule prevents the merge. The repository allows Actions to create PRs. The workflow never submits approval reviews or bypasses branch protection.
+4. The new `main` commit goes through platform tests and signing. The release job verifies the merge tree, the delivery run, SHA-256 manifest and both GitHub attestations. It uploads the original files to a draft. [Publication](../.github/scripts/publish-release.sh) checks all three uploaded digests before setting the release to **Latest**. Existing tags and unrelated drafts are never overwritten.
+5. The workflow calls [Verify public downloads](../.github/workflows/verify-release.yml) directly. The verifier checks the two packages, checksum file and both source archives against the tag commit. It also compares the three moving `releases/latest/download` links in the README with the pinned bytes. Downloads use anonymous HTTPS. No downloaded code runs.
+
+Only the delivery job requests identity-token and attestation writes. The version and publishing jobs check out just their respective scripts from protected `main`. PR artifacts are never promoted. Deployment to an operational workspace remains under the operator’s control.
+
+### Rehearsal and recovery
+
+Choose **Actions → Release LARA → Run workflow** on `main`. The default **verify only** mode checks the signed packages without making changes. To resume the queue after fixing a problem, clear **verify only**. The optional run ID must match a successful delivery of the current `main` commit. To repeat the public checks independently, select **Verify public downloads** with `latest` or a stable tag.
 
 ```sh
 gh workflow run prepare-release.yml --ref main -f verify_only=true
 gh workflow run verify-release.yml --ref main -f tag=latest
 ```
 
-The [draft workflow](../.github/workflows/prepare-release.yml) never publishes. The draft and auto-merge jobs have repository contents write access. Both run without checking out application code. The delivery job alone requests identity-token and attestation writes and also runs without a checkout. A release is a portable distribution. Deployments to operational infrastructure remain under the workspace operator's control.
-
-## Recovery
-
 - **Check failed** — Inspect the failed job in the summary. Reproduce it locally or rerun a transient failure. Correct source problems on a branch. A failed or skipped platform check blocks signing.
-- **Promotion failed** — If artifacts expired or `main` moved, build current `main` again. If a draft exists, inspect its target before proceeding. Leave published releases intact and use a fresh version for corrections.
+- **Promotion failed** — Rerun the failed jobs of the original release workflow to resume an interrupted upload from the same build. A conflicting draft, changed asset or existing tag needs maintainer investigation. Leave published releases intact and use a fresh version for corrections.
 - **Download verification failed** — Check the tag commit, failed URL and hash. Rerun for that exact tag after a transient network failure. Hold deployment if a digest or attestation differs and use the last verified release.
 - **Deployment rollback** — Stop the affected service, retain the database and matching attachments, and restore the previous verified package with its configuration. Confirm storage compatibility and check liveness, readiness and a signed-in workflow before admitting traffic.

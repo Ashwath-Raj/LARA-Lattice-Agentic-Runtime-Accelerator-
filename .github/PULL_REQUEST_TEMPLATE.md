@@ -1,5 +1,7 @@
 <!-- Want feedback before merging? Open a draft. Ready PRs from repository writers on branches in this repository targeting main automatically merge after the required checks pass. -->
 
+<!-- Each merge releases LARA. Use feat: for features, ! for breaking changes or one semver:major, semver:minor or semver:patch label. Other changes increment the patch. -->
+
 ## What changes
 
 <!-- Explain the user problem, the change and any related issue. -->

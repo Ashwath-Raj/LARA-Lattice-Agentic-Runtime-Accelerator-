@@ -1,179 +1,201 @@
-name: Prepare release draft
+name: Release LARA
 
 "on":
+  workflow_run:
+    workflows: [Portable CI and delivery]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       run_id:
-        description: Successful delivery run ID (leave blank for the latest successful build of current main)
+        description: Successful delivery of current main (leave blank to select automatically)
         type: string
         required: false
       verify_only:
-        description: Check the packages and report eligibility without creating a draft
+        description: Verify the signed main packages without creating a PR or publishing
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
   actions: read
-  attestations: read
 
 concurrency:
-  group: lara-release-draft
+  group: lara-stable-release
   cancel-in-progress: false
 
 jobs:
-  verify:
-    name: Verify current main, artifacts and attestations
+  plan:
+    name: Identify merged PRs and the exact protected build
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.id == github.event.repository.id &&
+        github.event.workflow_run.head_sha == github.sha &&
+        (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')))
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     outputs:
-      version: ${{ steps.source.outputs.version }}
-      run_id: ${{ steps.source.outputs.run_id }}
-      digest: ${{ steps.checks.outputs.digest }}
+      version: ${{ steps.plan.outputs.version }}
+      previous: ${{ steps.plan.outputs.previous }}
+      revision: ${{ steps.plan.outputs.revision }}
+      run_id: ${{ steps.plan.outputs.run_id }}
+      next: ${{ steps.plan.outputs.next }}
+      pull: ${{ steps.plan.outputs.pull }}
+      tree_digest: ${{ steps.tree.outputs.artifact-digest }}
     steps:
-      - name: Select a successful delivery of this exact revision
-        id: source
-        shell: bash
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select the signed build and plan the next version from first-parent history
+        id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_RUN: ${{ inputs.run_id }}
-        run: |
-          set -euo pipefail
-          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::Select main to promote a release."; exit 1; }
-          repo="repos/$GITHUB_REPOSITORY"
-          test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-          if [[ -z "$BUILD_RUN" ]]; then
-            runs="$repo/actions/workflows/portable-build.yml/runs"
-            BUILD_RUN=$(gh api "$runs?branch=main&head_sha=$GITHUB_SHA&status=success&per_page=50" |
-              jq -r '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")]
-                     | max_by(.run_number) | .id // empty')
-          fi
-          if [[ ! "$BUILD_RUN" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::Wait for a successful Portable CI and delivery run on the current main commit."
-            exit 1
-          fi
-          if ! gh api "$repo/actions/runs/$BUILD_RUN" | jq -e '
-            .path == ".github/workflows/portable-build.yml" and
-            .head_repository.full_name == env.GITHUB_REPOSITORY and
-            .head_branch == "main" and .head_sha == env.GITHUB_SHA and
-            (.event == "push" or .event == "workflow_dispatch") and
-            .status == "completed" and .conclusion == "success"' > /dev/null; then
-            echo "::error::Run $BUILD_RUN must be a successful delivery from this repository at main commit $GITHUB_SHA."
-            exit 1
-          fi
-          version=$(gh api -H 'Accept: application/vnd.github.raw+json' \
-            "$repo/contents/frontend/package.json?ref=$GITHUB_SHA" | jq -er '.version')
-          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "run_id=$BUILD_RUN" >> "$GITHUB_OUTPUT"
-      - name: Download the original files from the selected build
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+          BUILD_RUN: ${{ github.event.workflow_run.id || inputs.run_id }}
+          VERIFY_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.verify_only }}
+        run: python3 -m scripts.plan_release
+      - name: Pass the exact release metadata to the version job
+        if: steps.plan.outputs.next
+        id: tree
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/release-tree.json
+          archive: false
+          overwrite: true
+          retention-days: 1
+          if-no-files-found: error
+
+  verify:
+    name: Verify both packages against the signed main revision
+    needs: plan
+    if: needs.plan.outputs.revision
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      attestations: read
+    outputs:
+      digest: ${{ steps.checks.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ steps.source.outputs.run_id }}
+          run-id: ${{ needs.plan.outputs.run_id }}
           pattern: LARA-*
           merge-multiple: true
           skip-decompress: true
           digest-mismatch: error
           path: dist
-      - name: Verify digests and provenance and report draft eligibility
+      - name: Check the original bytes, source and hosted signer
         id: checks
         working-directory: dist
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.source.outputs.version }}
-          BUILD_RUN: ${{ steps.source.outputs.run_id }}
-          VERIFY_ONLY: ${{ inputs.verify_only }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          REVISION: ${{ needs.plan.outputs.revision }}
+          BUILD_RUN: ${{ needs.plan.outputs.run_id }}
         run: |
           set -euo pipefail
           sha256sum LARA-portable.zip LARA-linux-amd64.tar.gz | cmp - LARA-SHA256SUMS.txt
           for asset in LARA-portable.zip LARA-linux-amd64.tar.gz; do
             gh attestation verify "$asset" --repo "$GITHUB_REPOSITORY" \
               --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/portable-build.yml" \
-              --source-ref refs/heads/main --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+              --source-ref refs/heads/main --source-digest "$REVISION" --deny-self-hosted-runners
           done
-          echo "digest=$(sha256sum LARA-SHA256SUMS.txt | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-          repo="repos/$GITHUB_REPOSITORY"
-          tag="v$VERSION"
           gh api -H 'Accept: application/vnd.github.raw+json' \
-            "$repo/contents/docs/releases/$VERSION.md?ref=$GITHUB_SHA" > notes.md
-          test -s notes.md
-          gh api --paginate "$repo/releases?per_page=100" --jq '.[].tag_name' > releases.txt
-          gh api "$repo/git/matching-refs/tags/$tag" --jq '.[].ref' > refs.txt
-          used=false
-          status="Ready for draft"
-          if grep -Fxq "$tag" releases.txt || grep -Fxq "refs/tags/$tag" refs.txt; then
-            used=true
-            status="Version already used. Choose a new version before staging."
-          fi
-          test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+            "repos/$GITHUB_REPOSITORY/contents/frontend/package.json?ref=$REVISION" |
+            jq -e '.version == env.VERSION' >/dev/null
+          echo "digest=$(sha256sum LARA-SHA256SUMS.txt | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           {
-            echo "### LARA $VERSION"
-            echo "Verified [build $BUILD_RUN]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN) at $GITHUB_SHA."
-            echo
-            echo "**$status**"
+            echo "### Verified LARA $VERSION"
+            echo "[Build $BUILD_RUN]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN) at $REVISION"
             echo
             sed 's/^/    /' LARA-SHA256SUMS.txt
           } >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$VERIFY_ONLY" != true && "$used" == true ]]; then
-            echo "::error::$status"
-            exit 1
-          fi
 
-  draft:
-    name: Stage verified files for maintainer review
-    needs: verify
-    if: github.ref == 'refs/heads/main' && !inputs.verify_only
+  publish:
+    name: Publish the checked files and mark the stable release Latest
+    needs: [plan, verify]
+    if: needs.plan.outputs.revision && (github.event_name == 'workflow_run' || !inputs.verify_only)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       actions: read
       contents: write
     steps:
-      # The write-capable job never checks out or executes project code.
-      - name: Retrieve the same build without unpacking it
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: /.github/scripts/publish-release.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ needs.verify.outputs.run_id }}
+          run-id: ${{ needs.plan.outputs.run_id }}
           pattern: LARA-*
           merge-multiple: true
           skip-decompress: true
           digest-mismatch: error
           path: dist
-      - name: Bind both packages to the checked manifest and create a draft
-        shell: bash
+      - name: Compare the uploaded digests before publishing
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_RUN: ${{ needs.verify.outputs.run_id }}
-          VERSION: ${{ needs.verify.outputs.version }}
+          BUILD_RUN: ${{ needs.plan.outputs.run_id }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+          REVISION: ${{ needs.plan.outputs.revision }}
           MANIFEST_DIGEST: ${{ needs.verify.outputs.digest }}
-        run: |
-          set -euo pipefail
-          [[ "$MANIFEST_DIGEST" =~ ^[a-f0-9]{64}$ ]]
-          (
-            cd dist
-            echo "$MANIFEST_DIGEST  LARA-SHA256SUMS.txt" | sha256sum -c -
-            sha256sum LARA-portable.zip LARA-linux-amd64.tar.gz | cmp - LARA-SHA256SUMS.txt
-          )
-          repo="repos/$GITHUB_REPOSITORY"
-          tag="v$VERSION"
-          gh api --paginate "$repo/releases?per_page=100" --jq '.[].tag_name' > release-tags.txt
-          gh api "$repo/git/matching-refs/tags/$tag" --jq '.[].ref' > tag-refs.txt
-          if grep -Fxq "$tag" release-tags.txt || grep -Fxq "refs/tags/$tag" tag-refs.txt; then
-            echo "::error::A draft, release or tag already exists for $tag."
-            exit 1
-          fi
-          gh api -H 'Accept: application/vnd.github.raw+json' \
-            "$repo/contents/docs/releases/$VERSION.md?ref=$GITHUB_SHA" > notes.md
-          root="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          {
-            echo
-            echo "[Setup guide]($root/blob/$GITHUB_SHA/README.md) · [Build and attestations]($root/actions/runs/$BUILD_RUN) · [Commit]($root/commit/$GITHUB_SHA)"
-          } >> notes.md
-          test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-          url=$(gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft \
-            --target "$GITHUB_SHA" --title "LARA $VERSION" --notes-file notes.md \
-            dist/LARA-portable.zip dist/LARA-linux-amd64.tar.gz dist/LARA-SHA256SUMS.txt)
-          echo "Prepared [LARA $VERSION]($url) for maintainer review." >> "$GITHUB_STEP_SUMMARY"
+        run: bash .github/scripts/publish-release.sh
+
+  downloads:
+    name: Check the public release
+    needs: [plan, publish]
+    permissions:
+      contents: read
+      attestations: read
+    uses: ./.github/workflows/verify-release.yml
+    with:
+      tag: v${{ needs.plan.outputs.version }}
+      revision: ${{ needs.plan.outputs.revision }}
+
+  version:
+    name: Check and merge the version PR through branch protection
+    needs: [plan, downloads]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.next &&
+      (needs.downloads.result == 'success' || !needs.plan.outputs.revision)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: /.github/scripts/release-pr.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-tree.json
+          skip-decompress: true
+          digest-mismatch: error
+      - name: Stage the nine version files, test and merge by exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          NEXT: ${{ needs.plan.outputs.next }}
+          PULL: ${{ needs.plan.outputs.pull }}
+          DIGEST: ${{ needs.plan.outputs.tree_digest }}
+        run: bash .github/scripts/release-pr.sh
