@@ -5,9 +5,9 @@
 <h1 align="center">LARA</h1>
 <p align="center"><strong>Lattice Agentic Runtime Accelerator</strong></p>
 <p align="center">
-  <a href="https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/tag/v2.0.0"><img src="https://img.shields.io/badge/release-v2.0.0-4B43F5?logo=github&amp;labelColor=101014" alt="LARA 2.0.0 release notes"></a>
-  <a href="https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/download/v2.0.0/LARA-portable.zip"><img src="https://img.shields.io/badge/download-portable%20ZIP-08775C?labelColor=101014" alt="Download LARA 2.0.0 portable ZIP"></a>
-  <a href="https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/download/v2.0.0/LARA-linux-amd64.tar.gz"><img src="https://img.shields.io/badge/Docker-linux%2Famd64-036997?logo=docker&amp;logoColor=white&amp;labelColor=101014" alt="Download the LARA 2.0.0 Linux AMD64 Docker image"></a>
+  <a href="https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/tag/v2.1.0"><img src="https://img.shields.io/badge/release-v2.1.0-4B43F5?logo=github&amp;labelColor=101014" alt="LARA 2.1.0 release notes"></a>
+  <a href="https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/download/v2.1.0/LARA-portable.zip"><img src="https://img.shields.io/badge/download-portable%20ZIP-08775C?labelColor=101014" alt="Download LARA 2.1.0 portable ZIP"></a>
+  <a href="https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/download/v2.1.0/LARA-linux-amd64.tar.gz"><img src="https://img.shields.io/badge/Docker-linux%2Famd64-036997?logo=docker&amp;logoColor=white&amp;labelColor=101014" alt="Download the LARA 2.1.0 Linux AMD64 Docker image"></a>
   <a href="https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/actions/workflows/portable-build.yml"><img src="https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/actions/workflows/portable-build.yml/badge.svg?branch=main" alt="CI and delivery on main"></a>
 </p>
 
@@ -26,16 +26,18 @@ LARA helps operations teams investigate incidents and review inspections. It tra
 
 Run locally with **Ollama, SQLite and private files**, or try the sample cases without a model. No cloud account or API key is required. Maintenance requests are simulated. LARA cannot dispatch work or control equipment.
 
+**New in 2.1.0** · [Trace one specialist’s path](docs/screens/highways.png), [compare readings with review thresholds](docs/screens/case.png) and [filter investigations by workflow](docs/screens/queue.png). Collapse the sidebar to give the map more room.
+
 ## Downloads
 
-**[LARA 2.0.0](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/tag/v2.0.0)** · [Release notes](docs/releases/2.0.0.md) · [Latest release](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/latest)
+**[LARA 2.1.0](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/tag/v2.1.0)** · [Release notes](docs/releases/2.1.0.md) · [Latest release](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/latest)
 
 | Download | What you get | Installation |
 | --- | --- | --- |
-| [LARA-portable.zip](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/download/v2.0.0/LARA-portable.zip) · 3.24 MiB | Python launcher and compiled workbench | [Windows](#windows) · [macOS](#macos) · [Linux](#linux) |
-| [LARA-linux-amd64.tar.gz](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/download/v2.0.0/LARA-linux-amd64.tar.gz) · 63.89 MiB | Docker image with Python, base dependencies and the workbench | [Docker on Linux AMD64](#docker) |
-| [LARA-SHA256SUMS.txt](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/download/v2.0.0/LARA-SHA256SUMS.txt) | SHA-256 checksums for both packages | [Verify your download](#verify-your-download) |
-| [Source ZIP](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/archive/refs/tags/v2.0.0.zip) · [Source tar.gz](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/archive/refs/tags/v2.0.0.tar.gz) | Tagged source code without compiled browser assets | [Build from source](#build-from-source) |
+| [LARA-portable.zip](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/download/v2.1.0/LARA-portable.zip) | Python launcher and compiled workbench | [Windows](#windows) · [macOS](#macos) · [Linux](#linux) |
+| [LARA-linux-amd64.tar.gz](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/download/v2.1.0/LARA-linux-amd64.tar.gz) | Docker image with Python, base dependencies and the workbench | [Docker on Linux AMD64](#docker) |
+| [LARA-SHA256SUMS.txt](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/download/v2.1.0/LARA-SHA256SUMS.txt) | SHA-256 checksums for both packages | [Verify your download](#verify-your-download) |
+| [Source ZIP](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/archive/refs/tags/v2.1.0.zip) · [Source tar.gz](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/archive/refs/tags/v2.1.0.tar.gz) | Tagged source code without compiled browser assets | [Build from source](#build-from-source) |
 
 [![The LARA workbench showing a completed inspection, a pending incident review and the local Gemma runtime](docs/screens/workbench.png)](docs/screens/README.md)
 
@@ -55,7 +57,7 @@ Run the command for your platform. For Docker, replace the ZIP filename with `LA
 | macOS Terminal | `shasum -a 256 LARA-portable.zip` |
 | Linux terminal | `sha256sum LARA-portable.zip` |
 
-You can also [verify the GitHub attestations](docs/CI_CD.md#download-and-verify) against the [2.0.0 build](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/actions/runs/52557634229).
+You can also [verify the GitHub attestations](docs/CI_CD.md#download-and-verify) using the build and commit linked in the [2.1.0 release](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/tag/v2.1.0).
 
 ### Run directly with Python
 
@@ -99,15 +101,15 @@ Press **Ctrl+C** to stop. To restart, run just the final command for your platfo
 
 ### Docker
 
-Use a [Docker engine](https://docs.docker.com/get-started/get-docker/) running **Linux AMD64** containers. On ARM64, use the portable ZIP or [build from source](#build-from-source). From the folder with the [verified image archive](#verify-your-download), run the following in a POSIX shell. Docker restores the tag for the exact 2.0.0 commit.
+Use a [Docker engine](https://docs.docker.com/get-started/get-docker/) running **Linux AMD64** containers. On ARM64, use the portable ZIP or [build from source](#build-from-source). From the folder with the [verified image archive](#verify-your-download), run the following in a POSIX shell. Docker restores the tag for the exact 2.1.0 commit.
 
 ```sh
-docker image load --input LARA-linux-amd64.tar.gz
+image=$(docker image load --input LARA-linux-amd64.tar.gz | awk '/^Loaded image: lara:[0-9a-f]+$/ {print $3}')
 docker run --rm --init --pull=never \
   -p 127.0.0.1:8080:8080 \
   -e ENVIRONMENT=development -e LARA_MODEL_PROVIDER=rules \
   -v lara-demo:/var/lib/lara \
-  lara:790b46360318ef817d291eb9d3a1a92d1ef5e750
+  "${image:?Expected a LARA image tag}"
 ```
 
 Open [127.0.0.1:8080](http://127.0.0.1:8080/) and select **Operator**. Press **Ctrl+C** to stop. Repeat `docker run` to reuse the `lara-demo` volume. These settings enable demo sign-in on loopback. Follow the [private deployment guide](docs/DEPLOYMENT.md#before-serving-a-private-workspace) before serving other users.

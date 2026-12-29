@@ -2,11 +2,11 @@
 
 [Run LARA](../../README.md#start-locally) · [How routing works](../RUNTIME.md#information-highways) · [Configure a workspace](../WORKSPACES.md)
 
-These 16 captures follow two synthetic investigations of pump `P-204` at Northstar. The workbench ran with local Gemma through Ollama. Select an image for the full view. A fresh installation starts with the source data and no prior attempts.
+These 16 captures from LARA 2.1.0 follow two synthetic investigations of pump `P-204` at Northstar. The workbench ran with local Gemma through Ollama. Select an image for the full view. A fresh installation starts with the source data and no prior attempts.
 
 ## The operator starts with a record
 
-Maya chooses an inspection or incident and identifies the asset. Each attempt has its own trace. The home screen shows the latest case alongside other work awaiting review.
+Maya chooses an inspection or incident and identifies the asset. Each attempt has its own trace. Use the workflow and status filters together, then sort by update time to compare attempts. The home screen shows the latest case alongside other work awaiting review.
 
 | Choose an identity | Check the workbench |
 | --- | --- |
@@ -20,7 +20,9 @@ Vibration measured **7.2 mm/s** against a review threshold of **7 mm/s**. Bearin
 
 The second attempt included six evidence items, including a [field note](../../data/examples/inspection-note.md). The three specialist calls completed and all six verification checks passed. This findings-only review closed without a maintenance request.
 
-| Findings and measurements | Evidence route |
+Choose Verification from the case to trace its selected path. Expand the map or switch to the list to inspect each connection.
+
+| Findings and measurements | Verification path |
 | --- | --- |
 | [![Readings, procedure and unresolved cause](case.png)](case.png) | [![Inspection sources, specialist agents, skills and calculator](highways.png)](highways.png) |
 
