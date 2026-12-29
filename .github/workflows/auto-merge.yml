@@ -1,0 +1,48 @@
+name: Enable native auto-merge
+
+"on":
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  enable:
+    name: Enable merge commit for a ready writer PR
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.id == github.event.repository.id &&
+      github.event.pull_request.user.type == 'User' &&
+      github.event.pull_request.auto_merge == null
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # Run only this base-branch policy. Never check out the PR or consume its artifacts.
+      - name: Check current author access and request a protected merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          current=$(gh api "$repo/pulls/$PR")
+          if ! jq -e '
+            .state == "open" and .draft == false and .auto_merge == null and
+            .base.ref == "main" and .head.repo.id == .base.repo.id and .user.type == "User"
+          ' <<< "$current" > /dev/null; then
+            echo "PR is no longer eligible or is already enrolled."
+            exit 0
+          fi
+          author=$(jq -er '.user.login' <<< "$current")
+          permission=$(gh api "$repo/collaborators/$author/permission" --jq .permission)
+          if [[ "$permission" != admin && "$permission" != write ]]; then
+            echo "A maintainer can opt this PR in after review."
+            exit 0
+          fi
+          head=$(jq -er '.head.sha' <<< "$current")
+          gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --auto --merge --match-head-commit "$head"
