@@ -46,6 +46,7 @@ class WorkPlan(BaseModel):
     purpose: Purpose
     workflow_id: str
     incident_id: str | None
+    inspection_id: str | None = None
     asset_id: str | None
     required_capabilities: list[str]
     optional_capabilities: list[str]
@@ -57,7 +58,7 @@ class WorkPlan(BaseModel):
 def _identifier(pattern, text):
     values = set(re.findall(pattern, text.upper()))
     if len(values) > 1:
-        raise ValidationError("Use one asset and one incident per investigation")
+        raise ValidationError("Use one asset and one report per investigation")
     return next(iter(values), None)
 
 
@@ -65,6 +66,7 @@ def make_plan(
     prompt,
     *,
     incident_id=None,
+    inspection_id=None,
     asset_id=None,
     purpose=None,
     request_maintenance=None,
@@ -75,26 +77,35 @@ def make_plan(
     if len(text) < 3:
         raise ValidationError("Provide an operational request")
     inferred_incident = _identifier(r"\bINC-[A-Z0-9]+\b", text)
+    inferred_inspection = _identifier(r"\bINS-[A-Z0-9]+\b", text)
     inferred_asset = _identifier(r"\b(?:P|FAN|PUMP|MTR|VALVE|MOTOR)-\d+[A-Z]?\b", text)
     if (
         incident_id
         and inferred_incident
         and incident_id.upper() != inferred_incident
+        or inspection_id
+        and inferred_inspection
+        and inspection_id.upper() != inferred_inspection
         or asset_id
         and inferred_asset
         and asset_id.upper() != inferred_asset
     ):
-        raise ValidationError("The selected asset or incident conflicts with the request")
+        raise ValidationError("The selected asset or report conflicts with the request")
     incident_id = (incident_id or inferred_incident or "").upper() or None
+    inspection_id = (inspection_id or inferred_inspection or "").upper() or None
     asset_id = (asset_id or inferred_asset or "").upper() or None
     if not purpose:
         purpose = (
             "inspection_maintenance"
-            if not incident_id and re.search(r"\binspect(ion)?\b", text, re.I)
+            if not incident_id and (inspection_id or re.search(r"\binspect(ion)?\b", text, re.I))
             else "incident_investigation"
         )
     if purpose not in WORKFLOWS:
         raise ValidationError("Unsupported work purpose")
+    if (purpose == "incident_investigation" and inspection_id) or (
+        purpose == "inspection_maintenance" and incident_id
+    ):
+        raise ValidationError("Choose one report that matches the selected workflow")
     if request_maintenance is None:
         request_maintenance = bool(
             purpose == "inspection_maintenance"
@@ -145,6 +156,7 @@ def make_plan(
         workflow_id=WORKFLOWS[purpose],
         asset_id=asset_id,
         incident_id=incident_id,
+        inspection_id=inspection_id,
         required_capabilities=required,
         optional_capabilities=list(dict.fromkeys(optional)),
         subtasks=[

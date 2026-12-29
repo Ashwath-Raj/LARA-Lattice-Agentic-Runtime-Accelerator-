@@ -237,6 +237,7 @@ class DeterministicKnowledgeRetrievalEngine:
             },
             asset_id=plan.asset_id,
             incident_id=plan.incident_id,
+            inspection_id=plan.inspection_id,
         )
         chosen = {c["capability"]: c for c in route["selected_paths"]}
         p = principal
@@ -291,9 +292,10 @@ class DeterministicKnowledgeRetrievalEngine:
             r
             for r in records
             if (not plan.incident_id or r.get("incident_id") == plan.incident_id)
+            and (not plan.inspection_id or r.get("inspection_id") == plan.inspection_id)
             and (not plan.asset_id or r.get("asset_id") == plan.asset_id)
         ]
-        if not (plan.incident_id or plan.asset_id) or len(records) != 1:
+        if not (plan.incident_id or plan.inspection_id or plan.asset_id) or len(records) != 1:
             result.issues.append(
                 "Select a single matching incident or inspected asset from the workspace."
             )

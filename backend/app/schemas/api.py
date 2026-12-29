@@ -56,6 +56,7 @@ class TaskCreate(BaseModel):
         validation_alias=AliasChoices("prompt", "task_intent"), min_length=10, max_length=4000
     )
     incident_id: str | None = Field(None, pattern=r"^[a-zA-Z0-9_.-]{1,64}$")
+    inspection_id: Optional[str] = Field(None, pattern=r"^[a-zA-Z0-9_.-]{1,64}$")
     attachment_ids: Optional[List[str]] = Field(default_factory=list, max_length=5)
 
 
@@ -89,6 +90,7 @@ class TaskResponse(BaseModel):
     request_id: str
     asset_id: str | None = None
     incident_id: str | None = None
+    inspection_id: str | None = None
     redacted: bool = False
     attachment_ids: list[str] = Field(default_factory=list)
     attachments: list[dict] = Field(default_factory=list)

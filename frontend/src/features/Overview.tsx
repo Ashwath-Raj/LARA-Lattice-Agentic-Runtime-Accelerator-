@@ -32,7 +32,7 @@ export function TaskRows({rows}:{rows:Task[]}) {
     return <Link key={task.task_id} href={taskLink(task.task_id)} className="task-item">
       <span className={'case-icon '+task.purpose}><Icon size={20}/></span>
       <span className="task-name"><strong>{task.title}</strong>
-        <small>{[task.asset_id,task.incident_id,task.owner_name].filter(Boolean).join(' · ')}</small>
+        <small>{[task.asset_id,task.incident_id||task.inspection_id,task.owner_name].filter(Boolean).join(' · ')}</small>
       </span>
       <Status value={task.status}/><time dateTime={task.updated_at}>{when(task.updated_at)}</time><ChevronRight size={17}/>
     </Link>
@@ -43,7 +43,7 @@ function Latest({row}:{row:Task}) {
   return <QueryView query={query}>{task=><div className="case-feature">
     <div className="row between"><span className="caps">Latest investigation</span><Status value={task.status}/></div>
     <div className="stack-xs"><h2><Link href={taskLink(task.task_id)}>{task.title}</Link></h2>
-      <p className="small-note">{[task.asset_id,task.incident_id,task.owner_name,when(task.updated_at)].filter(Boolean).join(' · ')}</p>
+      <p className="small-note">{[task.asset_id,task.incident_id||task.inspection_id,task.owner_name,when(task.updated_at)].filter(Boolean).join(' · ')}</p>
     </div>
     {task.route ? <RouteStrip route={task.route}/> : <div className="case-fallback">
       {task.redacted?<><LockKeyhole size={25}/>Source details are restricted to the operational team.</>:task.error?.message||'The runtime is preparing a route for this request.'}
@@ -125,7 +125,7 @@ export function Investigations() {
         </select>
       </div>
       <QueryView query={tasks}>{rows=>{
-        const matching=rows.filter(t=>(filter==='all'||filter===t.status||filter==='running' && isRunning(t)) && [t.title,t.asset_id,t.incident_id,t.owner_name,t.task_id,t.trace_id].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+        const matching=rows.filter(t=>(filter==='all'||filter===t.status||filter==='running' && isRunning(t)) && [t.title,t.asset_id,t.incident_id,t.inspection_id,t.owner_name,t.task_id,t.trace_id].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
         if(!matching.length) return <Empty icon={FolderOpen} title={rows.length?'No matches':'No investigations yet'}>{rows.length?'Try a different search or status.':'This workspace has no requests visible to your identity.'}</Empty>
         return <><TaskRows rows={matching.slice(0,limit)}/>{limit<matching.length && <button className="btn muted compact" onClick={()=>show(limit+20)}>Load more</button>}</>
       }}</QueryView>

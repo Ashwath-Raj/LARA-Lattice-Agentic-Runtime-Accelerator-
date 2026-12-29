@@ -180,7 +180,7 @@ export interface Result {
   verification?: Verification
   work_package?: WorkPackage | null
   approval_id?: string
-  receipt?: Record<string, unknown>
+  simulated_maintenance_execution?: { approved_by:string; approval_id:string; [key:string]:unknown }
 }
 export interface Attachment { file_id: string; filename: string; size_bytes: number; content_type: string }
 export interface Accepted { task_id: string; status: string; trace_id: string; created_at: string }
@@ -205,6 +205,7 @@ export interface Task extends Accepted {
   request_id: string
   asset_id: string | null
   incident_id: string | null
+  inspection_id: string | null
   redacted: boolean
   attachments: Attachment[]
   error: { code: string; message: string } | null

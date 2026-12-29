@@ -69,6 +69,7 @@ def rerun(task_id: str, principal: Actor, request_key: RequestKey = None):
         task["prompt"],
         title=task["title"],
         incident_id=task["incident_id"],
+        inspection_id=task.get("inspection_id"),
         asset_id=task["asset_id"],
         purpose=task["purpose"],
         request_maintenance=task["request_maintenance"],

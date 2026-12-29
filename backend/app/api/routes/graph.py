@@ -50,6 +50,7 @@ def resolve(task_id: str, principal: Principal = Depends(get_current_principal))
     plan = make_plan(
         task["prompt"],
         incident_id=task.get("incident_id"),
+        inspection_id=task.get("inspection_id"),
         asset_id=task.get("asset_id"),
         purpose=task.get("purpose"),
         attachments=bool(task.get("attachment_ids")),

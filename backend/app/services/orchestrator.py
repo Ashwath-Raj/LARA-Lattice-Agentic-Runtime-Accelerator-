@@ -67,6 +67,7 @@ class OrchestratorService:
         title=None,
         incident_id=None,
         *,
+        inspection_id=None,
         asset_id=None,
         purpose=None,
         request_maintenance=None,
@@ -78,6 +79,7 @@ class OrchestratorService:
         plan = make_plan(
             prompt,
             incident_id=incident_id,
+            inspection_id=inspection_id,
             asset_id=asset_id,
             purpose=purpose,
             request_maintenance=request_maintenance,
@@ -106,10 +108,11 @@ class OrchestratorService:
             "classification": "INTERNAL",
             "synthetic": principal.synthetic,
             "title": (title or "").strip()
-            or f"{plan.incident_id or plan.asset_id or 'Operational'} investigation",
+            or f"{plan.incident_id or plan.inspection_id or plan.asset_id or 'Operational'} investigation",
             "prompt": prompt.strip(),
             "asset_id": plan.asset_id,
             "incident_id": plan.incident_id,
+            "inspection_id": plan.inspection_id,
             "attachment_ids": ids,
             "attachments": attachments,
             "purpose": plan.purpose,
@@ -382,6 +385,7 @@ class OrchestratorService:
             result=result,
             asset_id=bundle.asset_id,
             incident_id=bundle.incident_id,
+            inspection_id=bundle.inspection_id,
         )
         specialists = Specialists(self.model or get_model_adapter(), bundle, task["prompt"])
         sources = {item.source_id for item in specialists.items.values()}

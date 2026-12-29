@@ -57,6 +57,7 @@ def project_task(repo, p, task, *, summary=False):
             redacted=True,
             error=None,
             incident_id=None,
+            inspection_id=None,
             asset_id=None,
         )
     elif summary:

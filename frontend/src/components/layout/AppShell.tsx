@@ -75,7 +75,7 @@ function SearchPanel({onClose}:{onClose:()=>void}) {
   const list=useRef<HTMLDivElement>(null)
   const pages=pagesFor(user).map(p=>({href:'/app/'+p.id, name:p.name, hint:p.group, icon:p.icon,extra:''}))
   if(canInvestigate(user)) pages.unshift({href:'/app/tasks/new',name:'Start investigation',hint:'Create',icon:Plus,extra:''})
-  const result=[...pages,...(tasks.data??[]).map(t=>({href:taskLink(t.task_id),name:t.title,hint:label(t.status),icon:FileSearch,extra:[t.task_id,t.asset_id,t.trace_id,t.incident_id,t.owner_name].join(' ')}))]
+  const result=[...pages,...(tasks.data??[]).map(t=>({href:taskLink(t.task_id),name:t.title,hint:label(t.status),icon:FileSearch,extra:[t.task_id,t.asset_id,t.trace_id,t.incident_id,t.inspection_id,t.owner_name].join(' ')}))]
     .filter(x=>[x.name,x.hint,x.extra].join(' ').toLowerCase().includes(term.trim().toLowerCase())).slice(0,30)
   function choose(href:string){onClose();go(href)}
   function move(value:number) {
