@@ -1,0 +1,53 @@
+.graph-panel { padding: 0; overflow: hidden }
+.graph-panel>.panel-head { padding: 18px var(--pad); margin: 0 }
+.graph-panel .segments { background: var(--soft) }
+.graph-viewport { background-color: #f6faf2; background-image: radial-gradient(#c7d3c3 .85px, transparent .9px); background-size: 16px 16px; max-height: min(68vh,720px); overflow: auto; overscroll-behavior-inline: contain; scrollbar-color: #c2cabc #f6faf2; border-block: 1px solid var(--line) }
+.graph-viewport:focus-visible { outline-offset: -3px }
+.diagram { position: relative; isolation: isolate; margin: auto; container-type: inline-size }
+.connectors { position: absolute; inset: 0; width: 100%; height: 100% }
+.connectors g { transition: opacity .16s }
+.connectors text { paint-order: stroke; fill: #344637; font-weight: 620; font-size: 11px; letter-spacing: -.02em; stroke: #f6faf2; stroke-width: 5px; stroke-linejoin: round }
+.graph-node { position: absolute; transform: translate(-50%,-50%); padding: 5px 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; max-width: none; background: white; border: 1px solid #c6d3c1; border-radius: 16px; color: var(--ink); box-shadow: 0 2px 0 #1625130a; font-size: clamp(11px,1.36cqw,17px); font-weight: 650; line-height: 1.22; letter-spacing: -.02em; transition: opacity .16s, box-shadow .16s }
+.graph-node svg { width: clamp(16px,2.2cqw,26px); height: clamp(16px,2.2cqw,26px) }
+.graph-node.workflow { color: white; background: var(--blue); border-color: var(--blue) }
+.graph-node.agent { background: var(--lilac); border-color: #b2a1ff; border-radius: 24px }
+.graph-node.source { border-color: #8bcedf }
+.graph-node.source svg { color: #087692 }
+.graph-node.skill { background: #eee9ff; border-color: #cbbafa }
+.graph-node.tool { background: #ffdbbf; border-color: #ffad7e }
+.graph-node.memory { background: var(--lime) }
+.graph-node.alternate { border-style: dashed }
+.graph-node.dim { opacity: .52 }
+.graph-node[aria-pressed=true] { box-shadow: 0 0 0 3px var(--ink), 0 0 0 7px var(--lime) }
+.graph-node:hover,.graph-node:focus-visible { opacity: 1; box-shadow: 0 0 0 2px var(--ink) }
+.graph-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px var(--pad) }
+.legend { color: var(--muted); font-size: 12px; font-weight: 540; gap: 20px }
+.legend span { display: flex; align-items: center; gap: 7px }
+.legend span::before { content: ''; width: 24px; border-top: 4px solid var(--cyan) }
+.legend span:last-child::before { border-top: 2px dashed #767c74 }
+.graph-controls { gap: 3px }
+.graph-controls button { width: 33px; height: 33px; background: var(--soft) }
+.graph-controls button:hover { background: var(--blue-pale) }
+.graph-caption { font-size: 13px; padding: 0 var(--pad) 18px; color: var(--muted) }
+.edge-list { border-top: 1px solid var(--line); padding: 0 var(--pad) 10px }
+.edge-list>div { display: grid; grid-template-columns: 1fr 1fr 1fr 95px; padding: 13px 0; align-items: center; gap: 10px; border-bottom: 1px solid #e3e8de }
+.edge-list>div:last-child { border: 0 }
+.edge-list button { color: var(--blue-dark); text-align: left; font-size: 14px; font-weight: 600 }
+.edge-list button:hover { text-decoration: underline }
+.edge-list span:not(.badge) { font-size: 12px; color: var(--muted); display: flex; gap: 7px; align-items: center }
+.node-inspector { display: grid; gap: 18px; padding: var(--pad); border-top: 1px solid var(--line) }
+.node-inspector .edge-list { padding: 0 }
+.node-inspector .edge-list>div { grid-template-columns: repeat(2,1fr); gap: 6px }
+.node-inspector .edge-list>div>span:not(.badge) { grid-column: 1; grid-row: 2 }
+.node-inspector .edge-list button+span+button { grid-column: 1; grid-row: 3 }
+.node-inspector .edge-list .badge { grid-area: 1/2/4/3; justify-self: end }
+@media(max-width:720px) {
+  .graph-panel>.panel-head { padding: 13px 16px }
+  .graph-viewport { max-height: 385px }
+  .graph-footer { padding-block: 14px }
+  .edge-list>div { grid-template-columns: 1fr auto; gap: 5px }
+  .edge-list>div>span:not(.badge) { grid-column: 1; grid-row: 2 }
+  .edge-list button+span+button { grid-column: 1; grid-row: 3 }
+  .edge-list .badge { grid-area: 1/2/4/3 }
+  .graph-caption { padding-top: 12px }
+}
