@@ -1,5 +1,5 @@
 import { it, expect, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import App from '../App'
 import { get, post, bindIdentity } from '../api/runtime'
 import { errorResponse, operator, runtime } from '../test/runtime'
@@ -12,7 +12,8 @@ it('gates a deep link until login and preserves the requested destination', asyn
   expect(calls.some((c) => c.path === '/tasks')).toBe(false)
   fireEvent.click(login)
   expect(await screen.findByRole('heading', { name: 'Investigations' })).toBeVisible()
-  expect(calls.find((c) => c.path === '/tasks')?.init.credentials).toBe('include')
+  // The heading can render before the app shell's query effect runs.
+  await waitFor(() => expect(calls.find((c) => c.path === '/tasks')?.init.credentials).toBe('include'))
 })
 it('keeps a rejected provisioned login on the credentials form', async () => {
   runtime(null, {
