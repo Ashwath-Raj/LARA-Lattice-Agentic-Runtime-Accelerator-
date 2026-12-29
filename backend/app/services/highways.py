@@ -7,7 +7,7 @@ from time import monotonic
 from uuid import uuid4
 
 from backend.app.core.config import settings
-from backend.app.core.errors import LARAError, ConflictError, PolicyDeniedError
+from backend.app.core.errors import LARAError, ConflictError, PolicyDeniedError, ValidationError
 from backend.app.repositories.base import get_repository, tenant_key
 from backend.app.services.audit import AuditService, now_iso
 from backend.app.services.planning import make_plan
@@ -344,10 +344,43 @@ class HighwayResolver:
         )
         return engine.retrieve(query, principal, task_id=task_id, purpose=purpose, **kwargs)
 
+    def availability_catalogue(self, principal):
+        gate = self.policy.evaluate(principal, "graph.configure", "catalogue", "administration")
+        if gate.decision != "ALLOW":
+            raise PolicyDeniedError("Administrator role required")
+        meta, nodes, edges = self._snapshot(principal)
+        # Configuration never includes source content, obsolete records or protected nodes.
+        node_list = [
+            {**_node_view(n), "enabled": n.get("enabled", True)}
+            for n in nodes
+            if n.get("status") == "ACTIVE"
+            and n.get("classification") == "INTERNAL"
+            and n.get("node_id") != "tool:equipment-control"
+        ]
+        ids = {n["node_id"] for n in node_list}
+        return {
+            "version": meta["version"],
+            "nodes": node_list,
+            "edges": [
+                {**_edge_view(e), "enabled": e.get("enabled", True)}
+                for e in edges
+                if e.get("status") == "ACTIVE"
+                and e.get("source_node") in ids
+                and e.get("target_node") in ids
+            ],
+        }
+
     def set_enabled(self, principal, kind, key, enabled, version, reason):
         decision = self.policy.evaluate(principal, "graph.configure", key, "administration")
         if decision.decision != "ALLOW":
             raise PolicyDeniedError("Administrator role required")
+        reason = reason.strip()
+        if len(reason) < 8:
+            raise ValidationError("Describe why the availability should change")
+        catalogue = self.availability_catalogue(principal)
+        field = "node_id" if kind == "nodes" else "edge_id"
+        if not any(r[field] == key for r in catalogue[kind]):
+            raise PolicyDeniedError("This resource cannot be reconfigured")
         meta_key = ("graph_meta", tenant_key(principal.tenant_id, "current"))
         doc_key = ("graph_" + kind, tenant_key(principal.tenant_id, key))
         meta, record = self.repo.get(*meta_key), self.repo.get(*doc_key)
@@ -360,6 +393,8 @@ class HighwayResolver:
             or record.get("node_id") == "tool:equipment-control"
         ):
             raise PolicyDeniedError("This resource cannot be reconfigured")
+        if record.get("enabled", True) == enabled:
+            raise ConflictError("The requested availability is already in effect")
         audit = AuditService(self.repo)
         new_meta = {**meta, "updated_at": now_iso(), "version": version + 1}
         audit.commit(

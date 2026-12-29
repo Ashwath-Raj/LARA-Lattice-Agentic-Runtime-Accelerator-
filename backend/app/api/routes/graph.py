@@ -85,16 +85,7 @@ def version(principal: Principal = Depends(get_current_principal)):
 def catalogue(principal: Principal = Depends(get_current_principal)):
     if "runtime_admin" not in principal.roles:
         raise PolicyDeniedError("Administrator role required")
-    meta, nodes, edges, _ = highways._snapshot(principal)
-    available = [
-        n for n in nodes if n["status"] == "ACTIVE" and n.get("classification") == "INTERNAL"
-    ]
-    ids = {n["node_id"] for n in available}
-    return {
-        "version": meta["version"],
-        "nodes": available,
-        "edges": [e for e in edges if e["source_node"] in ids and e["target_node"] in ids],
-    }
+    return highways.availability_catalogue(principal)
 
 
 @router.post("/{kind}/{key}/availability")

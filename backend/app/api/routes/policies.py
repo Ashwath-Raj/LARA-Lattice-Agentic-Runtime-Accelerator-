@@ -26,10 +26,12 @@ def evaluate_policy(req: PolicyRequest, principal: Principal = Depends(get_curre
         principal.principal_id,
         tenant_id=principal.tenant_id,
         action=req.action,
+        resource_id=req.resource_id if decision.decision != "DENY" else None,
         policy_decision=decision.decision,
         reason_code=decision.reason_code,
         details={
             "subject": subject.principal_id,
+            "purpose": req.purpose,
             "decision_id": decision.decision_id,
             "policy_id": decision.policy_id,
         },

@@ -8,7 +8,7 @@ export function label(value?:string | null) {
   if (!value) return '—'
   if (roleLabels[value]) return roleLabels[value]
   const words = value.replace(/^[a-z]+:/i, '').replace(/[_-]+/g, ' ').toLowerCase()
-  return words.charAt(0).toUpperCase()+words.slice(1)
+  return (words.charAt(0).toUpperCase()+words.slice(1)).replace(/\bsop\b/gi,'SOP').replace(/\brms\b/gi,'RMS')
 }
 export function has(user:Identity, ...roles:string[]) { return user.roles.some(role => roles.includes(role)) }
 export const canInvestigate = (user:Identity) => has(user,'operator','supervisor','runtime_admin') && !has(user,'auditor')
