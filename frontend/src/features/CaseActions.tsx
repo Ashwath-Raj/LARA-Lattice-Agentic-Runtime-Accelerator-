@@ -18,15 +18,18 @@ function Feedback({task,onClose}:{task:Task;onClose:()=>void}) {
   if(id) return <div className="stack"><Notice tone="success">Feedback recorded for administrator review.</Notice><Clipboard name="signal ID" value={id}/><Button onClick={onClose}>Done</Button></div>
   return <form className="stack" onSubmit={e=>{
     e.preventDefault()
-    const target=new FormData(e.currentTarget).get('target')
-    void feedback.run(()=>post<{signal_id:string}>('/tasks/'+task.task_id+'/feedback',{target,message:message.trim()}),value=>setId(value.signal_id))
+    const form=new FormData(e.currentTarget)
+    const target=form.get('target')
+    const kind=form.has('correction')?'CORRECTION':'FEEDBACK'
+    void feedback.run(()=>post<{signal_id:string}>('/tasks/'+task.task_id+'/feedback',{target,kind,message:message.trim()}),value=>setId(value.signal_id))
   }}>
     <label className="field">Specialist<select name="target">
       <option value="agent:research">Research</option>
       <option value="agent:analysis">Analysis</option>
       <option value="agent:verification">Verification</option>
     </select></label>
-    <label className="field">What did the specialist miss?<textarea minLength={10} maxLength={800} value={message} onChange={e=>write(e.target.value)} required/><small>Describe the issue without including private source content. Administrators will see this note in Evolution Lab.</small></label>
+    <label className="field">What did the specialist miss?<textarea minLength={10} maxLength={800} value={message} onChange={e=>write(e.target.value)} required/><small>Describe the issue without including private source content. Administrators with access to this case can read the note in Evolution Lab.</small></label>
+    <label className="check-field"><input type="checkbox" name="correction"/><span>This is a correction<small>Count this note as a correction in pilot measures.</small></span></label>
     <ErrorBox error={feedback.error}/>
     <Button type="submit" busy={feedback.busy} disabled={message.trim().length<10}>Submit feedback</Button>
   </form>

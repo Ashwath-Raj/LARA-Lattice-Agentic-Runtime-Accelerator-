@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { ArrowLeft, ArrowRight, BookOpenCheck, Bot, CalendarClock, ChevronDown, CircleCheckBig, Cpu, Database, FileText, Fingerprint, FlaskConical, ListFilter, LockKeyhole, Network, RefreshCw, Search, ShieldCheck, Wrench, type LucideIcon } from 'lucide-react'
+import { ChartNoAxesCombined, ArrowLeft, ArrowRight, BookOpenCheck, Bot, CalendarClock, ChevronDown, CircleCheckBig, Cpu, Database, FileText, Fingerprint, FlaskConical, ListFilter, LockKeyhole, Network, RefreshCw, Search, ShieldCheck, Wrench, type LucideIcon } from 'lucide-react'
 import type { AuditEvent } from '../api/domain'
 import { useQuery } from '../api/runtime'
 import { useWorkspace } from '../components/layout/AppShell'
 import { auditLink, go, label, Link, taskLink } from '../components/navigation'
 import { Badge, Button, Clipboard, Empty, Jump, Meta, Notice, ObjectDetails, PageTitle, Panel, QueryView, Status, when } from '../components/ui'
+import MeasuresView from './Measures'
 import './audit.css'
 
 const pageSize=30
@@ -13,7 +14,7 @@ const eventNames=[
   'EVIDENCE_ASSEMBLED','AGENT_DELEGATED','MODEL_REQUESTED','MODEL_COMPLETED','AGENT_COMPLETED','VERIFICATION_COMPLETED','TASK_FAILED',
   'WORK_PACKAGE_PREPARED','POLICY_SIMULATED','APPROVAL_REQUESTED','APPROVAL_DECIDED','APPROVAL_DENIED','TOOL_EXECUTED','TOOL_SIMULATED',
   'MEMORY_RELEASED','MEMORY_REVOKED','REVIEWER_FEEDBACK','EVOLUTION_DIAGNOSED','EVOLUTION_EVALUATED','EVOLUTION_PROMOTED','EVOLUTION_ROLLED_BACK',
-  'GRAPH_AVAILABILITY_CHANGED','SESSION_CREATED','BUNDLE_EXPORTED',
+  'GRAPH_AVAILABILITY_CHANGED','SESSION_CREATED','BUNDLE_EXPORTED','EXECUTION_INTERRUPTED','RULES_APPLIED','TASK_CANCELLED','TOOL_DENIED','SANDBOX_EXECUTION_DENIED','APPROVAL_EXPIRED',
 ]
 const categories:Record<string,LucideIcon>={
   TASK:FileText,SOURCE:Database,AGENT:Bot,MODEL:Cpu,POLICY:ShieldCheck,APPROVAL:CircleCheckBig,TOOL:Wrench,
@@ -107,6 +108,9 @@ function parameters(params:URLSearchParams) {
   return {api,page}
 }
 export default function Audit({params}:{params:URLSearchParams}) {
+  return params.get('view')==='measures'?<MeasuresView params={params}/>:<Events params={params}/>
+}
+function Events({params}:{params:URLSearchParams}) {
   const {api,page}=parameters(params)
   const results=useQuery<AuditEvent[]>('/audit?'+api.toString())
   const count=fields.filter(field=>params.has(field)).length
@@ -117,7 +121,7 @@ export default function Audit({params}:{params:URLSearchParams}) {
     window.scrollTo({top:0})
   }
   return <>
-    <PageTitle title="Audit Trail" description="Follow a request from the first policy check to its recorded outcome." actions={<Button kind="muted" onClick={results.reload}><RefreshCw size={16}/>Refresh</Button>}/>
+    <PageTitle title="Audit Trail" description="Follow a request from the first policy check to its recorded outcome." actions={<><Link className="btn muted" href="/app/audit?view=measures"><ChartNoAxesCombined size={17}/>Pilot measures</Link><Button kind="muted" onClick={results.reload}><RefreshCw size={16}/>Refresh</Button></>}/>
     <div className="stack">
       <Panel className="filter-panel">
         <details key={params.toString()}>

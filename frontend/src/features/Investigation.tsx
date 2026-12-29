@@ -8,6 +8,7 @@ import { Link, approvalLink, auditLink, isRunning, label, routeLink, taskLink } 
 import { RouteStrip } from './Overview'
 import { Checks, Findings, Ledger, ReadingGrid, Specialists } from './Evidence'
 import CaseActions from './CaseActions'
+import { CaseMeasures } from './Measures'
 import './case.css'
 
 type Section='findings'|'evidence'|'specialists'|'execution'
@@ -123,7 +124,7 @@ function CaseBody({task,reload}:{task:Task;reload:()=>void}) {
             {section==='findings' && <ResultView task={task}/>}
             {section==='evidence' && <Panel title="Evidence ledger"><Ledger items={evidence} attachments={task.attachments} taskId={task.task_id} focus={focus}/></Panel>}
             {section==='specialists' && (result?.delegations?.length?<Specialists result={result} onEvidence={id=>{selectEvidence(id);setSection('evidence')}}/>:<Panel><Empty title="No specialist outputs yet" icon={Hourglass}>A specialist can only run after LARA resolves an authorised route.</Empty></Panel>)}
-            {section==='execution' && <Timeline task={task}/>}
+            {section==='execution' && <>{!isRunning(task) && <CaseMeasures key={task.status} taskId={task.task_id}/>}<Timeline task={task}/></>}
           </div>
           <aside className="stack">
             {route && <Panel className="case-route" title="Information Highway" action={<Waypoints size={19}/>}>
