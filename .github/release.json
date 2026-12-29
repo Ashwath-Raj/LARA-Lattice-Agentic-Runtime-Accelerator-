@@ -1,7 +1,7 @@
 {
-  "version": "2.1.1",
-  "previous": "2.1.0",
-  "source": "17f65d3a7800bbba382362eb143368b8432f2269",
-  "pull": 8,
-  "base": "17f65d3a7800bbba382362eb143368b8432f2269"
+  "version": "2.1.2",
+  "previous": "2.1.1",
+  "source": "e3849898ba087e46c267bc3e98a57445ccde4096",
+  "pull": 10,
+  "base": "e3849898ba087e46c267bc3e98a57445ccde4096"
 }

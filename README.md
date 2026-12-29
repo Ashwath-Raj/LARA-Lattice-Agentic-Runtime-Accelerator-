@@ -35,14 +35,14 @@ Run locally with **Ollama, SQLite and private files**, or try the sample cases w
 For the latest published build, download the [portable ZIP](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/latest/download/LARA-portable.zip), [Docker image](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/latest/download/LARA-linux-amd64.tar.gz) or [checksums](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/latest/download/LARA-SHA256SUMS.txt). The versioned links below follow this checkout and become available when its release is published.
 
 <!-- release-links:start -->
-**[LARA 2.1.1](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/tag/v2.1.1)** · [Release notes](docs/releases/2.1.1.md) · [Latest release](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/latest)
+**[LARA 2.1.2](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/tag/v2.1.2)** · [Release notes](docs/releases/2.1.2.md) · [Latest release](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/latest)
 
 | Download | What you get | Installation |
 | --- | --- | --- |
-| [LARA-portable.zip](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/download/v2.1.1/LARA-portable.zip) | Python launcher and compiled workbench | [Windows](#windows) · [macOS](#macos) · [Linux](#linux) |
-| [LARA-linux-amd64.tar.gz](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/download/v2.1.1/LARA-linux-amd64.tar.gz) | Docker image with Python, base dependencies and the workbench | [Docker on Linux AMD64](#docker) |
-| [LARA-SHA256SUMS.txt](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/download/v2.1.1/LARA-SHA256SUMS.txt) | SHA-256 checksums for both packages | [Verify your download](#verify-your-download) |
-| [Source ZIP](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/archive/refs/tags/v2.1.1.zip) · [Source tar.gz](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/archive/refs/tags/v2.1.1.tar.gz) | Tagged source code without compiled browser assets | [Build from source](#build-from-source) |
+| [LARA-portable.zip](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/download/v2.1.2/LARA-portable.zip) | Python launcher and compiled workbench | [Windows](#windows) · [macOS](#macos) · [Linux](#linux) |
+| [LARA-linux-amd64.tar.gz](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/download/v2.1.2/LARA-linux-amd64.tar.gz) | Docker image with Python, base dependencies and the workbench | [Docker on Linux AMD64](#docker) |
+| [LARA-SHA256SUMS.txt](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/releases/download/v2.1.2/LARA-SHA256SUMS.txt) | SHA-256 checksums for both packages | [Verify your download](#verify-your-download) |
+| [Source ZIP](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/archive/refs/tags/v2.1.2.zip) · [Source tar.gz](https://github.com/Ashwath-Raj/LARA-Lattice-Agentic-Runtime-Accelerator-/archive/refs/tags/v2.1.2.tar.gz) | Tagged source code without compiled browser assets | [Build from source](#build-from-source) |
 <!-- release-links:end -->
 
 [![The LARA workbench showing a completed inspection, a pending incident review and the local Gemma runtime](docs/screens/workbench.png)](docs/screens/README.md)
