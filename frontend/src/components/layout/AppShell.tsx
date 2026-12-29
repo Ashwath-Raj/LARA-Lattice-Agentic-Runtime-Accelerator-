@@ -299,7 +299,12 @@ export function AppShell({
           </div>
           <div className="tools">
             {(user.synthetic || runtime.data?.demo) && (
-              <span className="demo-label">Synthetic demo</span>
+              <>
+                <span className="demo-label">Synthetic demo</span>
+                <span className="demo-label demo-short" title="Synthetic demo">
+                  Demo
+                </span>
+              </>
             )}
             <button
               className="search-trigger"

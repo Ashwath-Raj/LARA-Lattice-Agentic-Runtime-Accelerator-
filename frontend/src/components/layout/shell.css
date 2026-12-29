@@ -218,6 +218,9 @@
   align-items: center;
   color: #414c37;
 }
+.demo-label.demo-short {
+  display: none;
+}
 .demo-label::before {
   content: '';
   width: 7px;
@@ -405,6 +408,21 @@
 @media (max-width: 385px) {
   .demo-label {
     display: none;
+  }
+  .demo-label.demo-short {
+    display: inline-flex;
+  }
+}
+@media (max-width: 335px) {
+  .demo-label.demo-short {
+    margin: 0;
+  }
+  .compact-brand .brand {
+    font-size: 20px;
+  }
+  .compact-brand img {
+    width: 26px;
+    height: 26px;
   }
 }
 @media print {
