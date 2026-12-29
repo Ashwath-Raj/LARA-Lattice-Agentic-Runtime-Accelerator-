@@ -3,6 +3,7 @@
 import json
 from datetime import datetime, timezone
 from backend.app.agents.strategies import strategy_output
+from backend.app.agents.claim_checks import numbers_supported, primary_coverage, review_only
 import re
 from typing import Literal
 
@@ -246,14 +247,7 @@ class Specialists:
             and review.procedure_revision.strip() == procedure["revision"]
         )
         covered = set(research["evidence_ids"]) | set(analysis["evidence_ids"])
-        primary = {
-            self.bundle.asset_id,
-            self.bundle.incident_id or self.bundle.inspection_id,
-            procedure["document_id"],
-        }
-        coverage = primary <= {
-            ev.location for ev in self.items.values() if ev.evidence_id in covered
-        }
+        coverage = primary_coverage(self.bundle, self.items.values(), covered)
         if not coverage:
             issues.append("The citations do not cover the primary record, asset and procedure.")
         if not current:
@@ -261,18 +255,19 @@ class Specialists:
         text = " ".join(
             [*analysis["hypotheses"], analysis["recommendation"], analysis["uncertainty"]]
         )
-        if re.search(
-            r"\b(shut ?down|restart|start|stop|disable|actuate|switch off)\s+(the |this )?(pump|motor|asset|equipment|P-\d+)|bypass approval|dispatch automatically",
-            text,
-            re.I,
-        ):
-            issues.append("Recommendation exceeds the permitted review boundary.")
-        known = " ".join(ev.content + " " + ev.location for ev in self.items.values())
-        if any(
-            n not in known
-            for n in re.findall(r"\b\d+(?:\.\d+)?(?=\s*(?:mm/s|°C|degC|rpm|bar)\b)", text)
-        ):
-            issues.append("The analysis includes a measurement absent from the evidence.")
+        boundary = review_only(text, analysis["recommendation"])
+        if not boundary:
+            issues.append(
+                "The recommendation must stay within human review and avoid machinery commands."
+            )
+        records = [
+            ev.location
+            for ev in self.items.values()
+            if ev.evidence_id in covered and not ev.context_only
+        ]
+        grounded = numbers_supported(text, self.bundle, records)
+        if not grounded:
+            issues.append("The analysis includes an unverified record ID, number or unit.")
         passed = review.verdict == "PASS" and not issues
         return {
             "coverage_valid": coverage,
@@ -284,6 +279,8 @@ class Specialists:
                 {"label": "Primary evidence cited", "passed": coverage},
                 {"label": "Effective procedure revision", "passed": current},
                 {"label": "Readings and units validated", "passed": not self.bundle.issues},
+                {"label": "Reported numbers match the records", "passed": grounded},
+                {"label": "Human review boundary", "passed": boundary},
                 {"label": "Independent review", "passed": passed},
             ],
         }
