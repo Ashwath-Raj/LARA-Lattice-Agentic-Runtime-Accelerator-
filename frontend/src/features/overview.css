@@ -1,4 +1,4 @@
-.overview { align-items: stretch; grid-template-columns: minmax(0,1.82fr) minmax(288px,1fr) }
+.columns.overview { align-items: stretch; grid-template-columns: minmax(0,1.82fr) minmax(288px,1fr) }
 .feature-panel { display: flex; flex-direction: column; overflow: hidden; border-radius: 24px }
 .case-feature { display: flex; flex-direction: column; flex: 1; justify-content: space-between; gap: 20px }
 .case-feature h2,.first-run h2 { font-size: clamp(24px,2.3vw,34px); letter-spacing: -.048em; font-weight: 745 }
@@ -46,7 +46,7 @@
 .queue-tools input { padding-left: 42px }
 .queue-tools select { width: 210px }
 @media(max-width:1110px) and (min-width:941px), (max-width:850px) {
-  .overview { grid-template-columns: 1fr }
+  .columns.overview { grid-template-columns: 1fr }
   .summary-side { display: grid; grid-template-columns: repeat(2,1fr); align-items: start }
 }
 @media(max-width:1070px) and (min-width:941px), (max-width:820px) {

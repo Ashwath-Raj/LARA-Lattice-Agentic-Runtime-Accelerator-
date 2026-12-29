@@ -32,7 +32,7 @@ export function TaskRows({rows}:{rows:Task[]}) {
     return <Link key={task.task_id} href={taskLink(task.task_id)} className="task-item">
       <span className={'case-icon '+task.purpose}><Icon size={20}/></span>
       <span className="task-name"><strong>{task.title}</strong>
-        <small>{[task.asset_id,task.incident_id||task.inspection_id,task.owner_name].filter(Boolean).join(' · ')}</small>
+        <small>{[task.asset_id,task.incident_id||task.inspection_id,task.owner_name,'Attempt '+task.attempt].filter(Boolean).join(' · ')}</small>
       </span>
       <Status value={task.status}/><time dateTime={task.updated_at}>{when(task.updated_at)}</time><ChevronRight size={17}/>
     </Link>

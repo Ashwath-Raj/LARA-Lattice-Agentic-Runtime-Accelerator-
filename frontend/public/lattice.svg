@@ -2,7 +2,7 @@
   <title>Bright Lattice</title>
   <path fill="#E4FF88" d="M60 93h190V10h101v291H60z"/>
   <path stroke="#4b43f5" stroke-width="80" d="M125 101v102a44 44 0 0088 0v-69a44 44 0 0188 0v133"/>
-  <path stroke="#F5FFE8" stroke-width="8" stroke-linecap="round" d="M181 201v-60a44 44 0 0188 0v38"/>
+  <path stroke="#F5FFE8" stroke-width="8" stroke-linecap="round" d="M213 203v-69a44 44 0 0188 0v72"/>
   <rect x="3" y="39" width="142" height="142" rx="14" fill="#23C978"/>
   <g fill="#8B4DFA"><circle cx="16" cy="52" r="12"/><circle cx="132" cy="52" r="12"/><circle cx="16" cy="168" r="12"/><circle cx="132" cy="168" r="12"/></g>
   <path stroke="#EC00D4" stroke-width="122" d="M720 67H580a97 97 0 000 194h140"/>
