@@ -1,0 +1,42 @@
+{
+  "format": "lara.workspace.v1",
+  "synthetic": true,
+  "tenant_id": "example-workshop",
+  "assets": [
+    {
+      "asset_id": "FAN-31",
+      "asset_type": "training_fan",
+      "site": "Demonstration workshop",
+      "department": "operations",
+      "project": "training",
+      "last_verified": "2026-05-20T10:30:00Z",
+      "operating_envelope": {"indicator": {"unit": "points", "review_threshold": 10}}
+    }
+  ],
+  "incidents": [
+    {
+      "incident_id": "INC-31",
+      "asset_id": "FAN-31",
+      "reported_at": "2026-05-22T11:00:00Z",
+      "summary": "The training panel logged a change in the demonstration indicator.",
+      "observations": [{"metric": "indicator", "unit": "points", "value": 11, "observed_at": "2026-05-22T10:57:00Z"}]
+    }
+  ],
+  "inspections": [
+    {
+      "inspection_id": "INS-31",
+      "asset_id": "FAN-31",
+      "reported_at": "2026-05-22T11:20:00Z",
+      "summary": "A reviewer recorded the displayed workshop indicator.",
+      "observations": [{"metric": "indicator", "unit": "points", "value": 12, "observed_at": "2026-05-22T11:19:00Z"}]
+    }
+  ],
+  "maintenance_history": [
+    {"asset_id": "FAN-31", "record_id": "MNT-31", "date": "2026-05-15", "summary": "Previous workshop exercise logged.", "outcome": "REVIEWED"}
+  ],
+  "procedures": [
+    {"asset_id": "FAN-31", "document_id": "SOP-31", "revision": "2.0", "status": "CURRENT", "effective_date": "2026-05-01", "content": "Fictional training exercise. Compare the recorded indicator with its workshop record. Route the findings to the reviewer."},
+    {"asset_id": "FAN-31", "document_id": "SOP-31", "revision": "1.0", "status": "OBSOLETE", "effective_date": "2025-05-01", "content": "Archived fictional workshop material."}
+  ],
+  "vendor_contracts": []
+}

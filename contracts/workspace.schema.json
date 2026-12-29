@@ -1,0 +1,406 @@
+{
+  "$defs": {
+    "Asset": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": {
+          "pattern": "^[A-Z0-9][A-Z0-9_.-]{0,63}$",
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "department": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$",
+          "title": "Department",
+          "type": "string"
+        },
+        "project": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$",
+          "title": "Project",
+          "type": "string"
+        },
+        "site": {
+          "maxLength": 150,
+          "minLength": 1,
+          "title": "Site",
+          "type": "string"
+        },
+        "asset_type": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$",
+          "title": "Asset Type",
+          "type": "string"
+        },
+        "last_verified": {
+          "format": "date-time",
+          "title": "Last Verified",
+          "type": "string"
+        },
+        "operating_envelope": {
+          "maxProperties": 30,
+          "minProperties": 1,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]{0,62}$": {
+              "$ref": "#/$defs/Threshold"
+            }
+          },
+          "title": "Operating Envelope",
+          "type": "object"
+        }
+      },
+      "required": [
+        "asset_id",
+        "department",
+        "project",
+        "site",
+        "asset_type",
+        "last_verified",
+        "operating_envelope"
+      ],
+      "title": "Asset",
+      "type": "object"
+    },
+    "Contract": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": {
+          "pattern": "^[A-Z0-9][A-Z0-9_.-]{0,63}$",
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "contract_id": {
+          "pattern": "^[A-Z0-9][A-Z0-9_.-]{0,63}$",
+          "title": "Contract Id",
+          "type": "string"
+        },
+        "vendor": {
+          "maxLength": 150,
+          "minLength": 1,
+          "title": "Vendor",
+          "type": "string"
+        },
+        "terms_summary": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Terms Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset_id",
+        "contract_id",
+        "vendor",
+        "terms_summary"
+      ],
+      "title": "Contract",
+      "type": "object"
+    },
+    "Incident": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": {
+          "pattern": "^[A-Z0-9][A-Z0-9_.-]{0,63}$",
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "reported_at": {
+          "format": "date-time",
+          "title": "Reported At",
+          "type": "string"
+        },
+        "summary": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "observations": {
+          "items": {
+            "$ref": "#/$defs/Reading"
+          },
+          "maxItems": 30,
+          "minItems": 1,
+          "title": "Observations",
+          "type": "array"
+        },
+        "incident_id": {
+          "pattern": "^[A-Z0-9][A-Z0-9_.-]{0,63}$",
+          "title": "Incident Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset_id",
+        "reported_at",
+        "summary",
+        "observations",
+        "incident_id"
+      ],
+      "title": "Incident",
+      "type": "object"
+    },
+    "Inspection": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": {
+          "pattern": "^[A-Z0-9][A-Z0-9_.-]{0,63}$",
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "reported_at": {
+          "format": "date-time",
+          "title": "Reported At",
+          "type": "string"
+        },
+        "summary": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "observations": {
+          "items": {
+            "$ref": "#/$defs/Reading"
+          },
+          "maxItems": 30,
+          "minItems": 1,
+          "title": "Observations",
+          "type": "array"
+        },
+        "inspection_id": {
+          "pattern": "^[A-Z0-9][A-Z0-9_.-]{0,63}$",
+          "title": "Inspection Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset_id",
+        "reported_at",
+        "summary",
+        "observations",
+        "inspection_id"
+      ],
+      "title": "Inspection",
+      "type": "object"
+    },
+    "Maintenance": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": {
+          "pattern": "^[A-Z0-9][A-Z0-9_.-]{0,63}$",
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "record_id": {
+          "pattern": "^[A-Z0-9][A-Z0-9_.-]{0,63}$",
+          "title": "Record Id",
+          "type": "string"
+        },
+        "date": {
+          "format": "date",
+          "title": "Date",
+          "type": "string"
+        },
+        "summary": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "outcome": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Outcome",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset_id",
+        "record_id",
+        "date",
+        "summary",
+        "outcome"
+      ],
+      "title": "Maintenance",
+      "type": "object"
+    },
+    "Procedure": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": {
+          "pattern": "^[A-Z0-9][A-Z0-9_.-]{0,63}$",
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "document_id": {
+          "pattern": "^[A-Z0-9][A-Z0-9_.-]{0,63}$",
+          "title": "Document Id",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$",
+          "title": "Revision",
+          "type": "string"
+        },
+        "effective_date": {
+          "format": "date",
+          "title": "Effective Date",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "CURRENT",
+            "OBSOLETE"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "content": {
+          "maxLength": 64000,
+          "minLength": 1,
+          "title": "Content",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset_id",
+        "document_id",
+        "revision",
+        "effective_date",
+        "status",
+        "content"
+      ],
+      "title": "Procedure",
+      "type": "object"
+    },
+    "Reading": {
+      "additionalProperties": false,
+      "properties": {
+        "metric": {
+          "pattern": "^[a-z][a-z0-9_]{0,62}$",
+          "title": "Metric",
+          "type": "string"
+        },
+        "value": {
+          "maximum": 1000000000000.0,
+          "minimum": -1000000000000.0,
+          "title": "Value",
+          "type": "number"
+        },
+        "unit": {
+          "maxLength": 24,
+          "minLength": 1,
+          "title": "Unit",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "metric",
+        "value",
+        "unit",
+        "observed_at"
+      ],
+      "title": "Reading",
+      "type": "object"
+    },
+    "Threshold": {
+      "additionalProperties": false,
+      "properties": {
+        "unit": {
+          "maxLength": 24,
+          "minLength": 1,
+          "title": "Unit",
+          "type": "string"
+        },
+        "review_threshold": {
+          "maximum": 1000000000000.0,
+          "minimum": -1000000000000.0,
+          "title": "Review Threshold",
+          "type": "number"
+        }
+      },
+      "required": [
+        "unit",
+        "review_threshold"
+      ],
+      "title": "Threshold",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": "lara.workspace.v1",
+      "title": "Format",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$",
+      "title": "Tenant Id",
+      "type": "string"
+    },
+    "synthetic": {
+      "default": false,
+      "title": "Synthetic",
+      "type": "boolean"
+    },
+    "assets": {
+      "items": {
+        "$ref": "#/$defs/Asset"
+      },
+      "minItems": 1,
+      "title": "Assets",
+      "type": "array"
+    },
+    "incidents": {
+      "items": {
+        "$ref": "#/$defs/Incident"
+      },
+      "title": "Incidents",
+      "type": "array"
+    },
+    "inspections": {
+      "items": {
+        "$ref": "#/$defs/Inspection"
+      },
+      "title": "Inspections",
+      "type": "array"
+    },
+    "maintenance_history": {
+      "items": {
+        "$ref": "#/$defs/Maintenance"
+      },
+      "title": "Maintenance History",
+      "type": "array"
+    },
+    "procedures": {
+      "items": {
+        "$ref": "#/$defs/Procedure"
+      },
+      "minItems": 1,
+      "title": "Procedures",
+      "type": "array"
+    },
+    "vendor_contracts": {
+      "items": {
+        "$ref": "#/$defs/Contract"
+      },
+      "title": "Vendor Contracts",
+      "type": "array"
+    }
+  },
+  "required": [
+    "format",
+    "tenant_id",
+    "assets",
+    "incidents",
+    "inspections",
+    "maintenance_history",
+    "procedures"
+  ],
+  "title": "Workspace",
+  "type": "object"
+}
