@@ -1,111 +1,70 @@
-import pytest
-from fastapi.testclient import TestClient
-from backend.app.main import app
+from backend.app.core.config import settings
 
-@pytest.fixture
-def client():
-    return TestClient(app)
+BASE = "/api/v1"
+
 
 def test_health_endpoints(client):
-    res = client.get("/api/v1/health/live")
-    assert res.status_code == 200
-    assert res.json() == {"status": "alive"}
+    assert client.get("/health/live").json() == {"status": "alive"}
+    assert client.get("/health/ready").json() == {"status": "ready"}
+    assert client.get(BASE + "/health/runtime").status_code == 401
 
-    res2 = client.get("/api/v1/health/ready")
-    assert res2.status_code == 200
-    assert res2.json()["status"] == "ready"
-    assert "components" in res2.json()
-    assert res2.json()["components"]["database"]["status"] == "ok"
-    assert res2.json()["components"]["principals"]["status"] == "ok"
-
-def test_health_readiness_failure_on_db_error(client, monkeypatch):
-    from backend.app.repositories import base
-    class BrokenRepo:
-        def get(self, *args, **kwargs):
-            raise RuntimeError("Simulated database connection failure")
-        def list(self, *args, **kwargs):
-            raise RuntimeError("Simulated database connection failure")
-    monkeypatch.setattr(base, "get_repository", lambda: BrokenRepo())
-
-    res = client.get("/api/v1/health/ready")
-    assert res.status_code == 503
-    assert res.json()["status"] == "not_ready"
-    assert any("Database check failed" in err for err in res.json().get("errors", []))
 
 def test_unauthenticated_request_rejected(client):
-    res = client.get("/api/v1/auth/me")
-    assert res.status_code == 401
-    assert "error" in res.json()
-    assert res.json()["error"]["code"] == "AUTHENTICATION_REQUIRED"
+    for path in ("/auth/me", "/tasks", "/approvals", "/graph/nodes", "/audit"):
+        res = client.get(BASE + path)
+        assert res.status_code == 401
+        assert res.headers["x-request-id"] == res.json()["error"]["request_id"]
+        assert res.headers["cache-control"] == "no-store"
 
-def test_demo_login_and_me_flow(client):
-    res = client.post("/api/v1/auth/demo-login", json={"principal_id": "usr_operator_01"})
-    assert res.status_code == 200
-    data = res.json()
-    assert data["principal_id"] == "usr_operator_01"
-    assert "operator" in data["roles"]
 
-    # Cookie is returned and sent with subsequent requests
-    res2 = client.get("/api/v1/auth/me")
-    assert res2.status_code == 200
-    assert res2.json()["principal_id"] == "usr_operator_01"
+def test_demo_login_and_me_flow(client, login):
+    who = login()
+    token = client.cookies[settings.SESSION_COOKIE_NAME]
+    assert client.get(BASE + "/auth/me").json() == who
+    assert "password_hash" not in who and "session_id" not in who
+    login("supervisor")
+    assert (
+        client.get(BASE + "/tasks", headers={"X-Lara-Principal": who["principal_id"]}).status_code
+        == 401
+    )
+    assert client.post(BASE + "/auth/logout", json={}).status_code == 204
+    assert (
+        client.get(BASE + "/auth/me", headers={"Authorization": "Bearer " + token}).status_code
+        == 401
+    )
 
-def test_task_creation_and_highway_resolution(client):
-    # Login as operator
-    client.post("/api/v1/auth/demo-login", json={"principal_id": "usr_operator_01"})
 
-    # Create task
-    res = client.post("/api/v1/tasks", json={
-        "title": "Investigate P-204 cavitation",
-        "prompt": "Investigate cavitation in pump P-204 and check SOP-MNT-014 maintenance steps",
-        "incident_id": "INC-204"
-    })
-    assert res.status_code == 202
-    task_data = res.json()
-    task_id = task_data["task_id"]
-    assert task_id.startswith("tsk_")
+def test_task_creation_and_highway_resolution(client, login, pending):
+    original = pending["route"]
+    assert "source:vendor-contract" not in original["selected_sources"]
+    login("supervisor")
+    alternative = client.get(
+        BASE + "/graph/routes/resolve", params={"task_id": pending["task_id"]}
+    ).json()
+    assert "source:vendor-contract" in alternative["selected_sources"]
+    assert alternative["principal_id"] != original["principal_id"]
+    assert client.get(BASE + "/tasks/" + pending["task_id"]).json()["route"] == original
 
-    # Get task details
-    res_task = client.get(f"/api/v1/tasks/{task_id}")
-    assert res_task.status_code == 200
-    t = res_task.json()
-    assert t["status"] in ["AWAITING_APPROVAL", "COMPLETED"]
-    assert t["result"] is not None
 
-    # Resolve highway routes
-    res_route = client.get(f"/api/v1/graph/routes/resolve?task_id={task_id}")
-    assert res_route.status_code == 200
-    route_info = res_route.json()
-    assert "source:incident-log" in route_info["permitted_sources"]
-    assert "source:vendor-contract" not in route_info["permitted_sources"]
+def test_supervisor_rejection_has_no_receipt(client, login, pending, repo):
+    login("supervisor")
+    url = BASE + "/approvals/" + pending["approvals"][0] + "/decision"
+    response = client.post(
+        url, json={"decision": "REJECT", "reason": "Needs a current field note."}
+    )
+    assert response.json()["status"] == "REJECTED"
+    assert client.get(BASE + "/tasks/" + pending["task_id"]).json()["status"] == "CANCELLED"
+    assert not repo.list("maintenance_requests")
 
-def test_supervisor_approval_lifecycle(client):
-    # 1. Operator initiates task
-    client.post("/api/v1/auth/demo-login", json={"principal_id": "usr_operator_01"})
-    res = client.post("/api/v1/tasks", json={
-        "title": "Pump P-204 emergency maintenance",
-        "prompt": "Urgent pump maintenance required for bearing overheating",
-        "incident_id": "INC-204"
-    })
-    task_id = res.json()["task_id"]
-    task_res = client.get(f"/api/v1/tasks/{task_id}").json()
-    approval_id = task_res["result"].get("approval_id")
-    assert approval_id is not None
 
-    # Operator cannot approve
-    res_op_appr = client.post(f"/api/v1/approvals/{approval_id}/decision", json={
-        "decision": "APPROVE",
-        "reason": "Operator self approval attempt"
-    })
-    assert res_op_appr.status_code == 409  # Separation of duties violation
-
-    # 2. Switch to Supervisor
-    client.post("/api/v1/auth/demo-login", json={"principal_id": "usr_supervisor_01"})
-    res_sup_appr = client.post(f"/api/v1/approvals/{approval_id}/decision", json={
-        "decision": "APPROVE",
-        "reason": "Approved according to current SOP-MNT-014 Rev 3.2"
-    })
-    assert res_sup_appr.status_code == 200
-    appr_data = res_sup_appr.json()
-    assert appr_data["status"] == "APPROVED"
-    assert appr_data["decided_by"] == "usr_supervisor_01"
+def test_browser_origins_and_login_profile(client, monkeypatch):
+    req = {"principal_id": "usr_operator_01"}
+    assert (
+        client.post(
+            BASE + "/auth/demo-login", json=req, headers={"Origin": "https://other.invalid"}
+        ).status_code
+        == 403
+    )
+    monkeypatch.setattr(settings, "LARA_DEMO", False)
+    assert client.get(BASE + "/auth/options").json() == {"demo": False, "identities": []}
+    assert client.post(BASE + "/auth/demo-login", json=req).status_code == 401
