@@ -472,13 +472,19 @@ class DeterministicKnowledgeRetrievalEngine:
                 "memory",
                 {"tenant_id": p.tenant_id, "asset_id": result.asset_id, "status": "APPROVED"},
             )
-            for row in sorted(rows, key=lambda x: x["created_at"], reverse=True)[:3]:
-                if (
-                    matches_work(p, row)
-                    and row["classification"] == "INTERNAL"
-                    and datetime.fromisoformat(row["expires_at"]) > datetime.now(UTC)
-                ):
-                    add(node, row, row["memory_id"], row["summary"], context_only=True)
+            # An expired or out-of-scope summary cannot displace an eligible one.
+            now = datetime.now(UTC)
+            eligible = (
+                row
+                for row in rows
+                if matches_work(p, row)
+                and row["classification"] == "INTERNAL"
+                and datetime.fromisoformat(row["expires_at"]) > now
+            )
+            for row in sorted(
+                eligible, key=lambda x: (x["created_at"], x["memory_id"]), reverse=True
+            )[:3]:
+                add(node, row, row["memory_id"], row["summary"], context_only=True)
         self.audit.record_event(
             "EVIDENCE_ASSEMBLED",
             p.principal_id,

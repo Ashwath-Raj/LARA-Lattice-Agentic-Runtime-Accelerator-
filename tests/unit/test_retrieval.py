@@ -1,3 +1,5 @@
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
 from backend.app.core.errors import ConflictError, PolicyDeniedError
@@ -88,6 +90,33 @@ def test_paged_catalogue_limits_before_disclosure(repo, actor, engine):
     assert len(reports(q="inc-11")) == 11
     assert not reports(q="secret")
     assert "observations" not in reports()[0]
+
+
+def test_reviewed_memory_limited_after_filtering_by_scope_and_expiry(engine, actor, repo):
+    p = actor()
+    now = datetime.now(UTC)
+    for i in range(7):
+        key = f"mem_{i}"
+        repo.set(
+            "memory",
+            key,
+            {
+                "memory_id": key,
+                "tenant_id": p.tenant_id,
+                "asset_id": "P-204",
+                "department": p.attributes["department"] if i != 6 else "other",
+                "project": p.attributes["project"],
+                "classification": "INTERNAL",
+                "status": "REVOKED" if i == 4 else "APPROVED",
+                "created_at": (now - timedelta(days=8 - i)).isoformat(),
+                "expires_at": (now + timedelta(days=-1 if i == 5 else 2)).isoformat(),
+                "summary": "A prior inspection was reviewed.",
+            },
+        )
+    result = engine.retrieve(QUERY + " Include previous cases.", p)
+    recalled = [e for e in result.evidence if e.source_id == "memory:reviewed-cases"]
+    assert [e.location for e in recalled] == ["mem_3", "mem_2", "mem_1"]
+    assert all(e.context_only for e in recalled)
 
 
 def test_units_do_not_silently_convert(repo):

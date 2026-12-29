@@ -50,6 +50,7 @@ def approved_memories(
         row
         for row in rows
         if matches_work(principal, row)
+        and row["classification"] == "INTERNAL"
         and not expired(row["expires_at"])
         and (not asset_id or row["asset_id"] == asset_id)
     ]

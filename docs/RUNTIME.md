@@ -53,7 +53,7 @@ For each capability, the highest-scoring permitted path wins. Ties prefer shorte
 
 - Each evidence item has a stable reference, source, location, classification and attribution. Where available it carries the effective revision, timestamp and integrity information. Retrieval uses registered sources and identifiers.
 - Text, Markdown, JSON and text-bearing PDFs can supply excerpts. Images are available for human inspection. Scanned pages without text need a separately prepared transcript. A field note never replaces the registered report or procedure.
-- Only the supervisor who approved eligible internal work may publish a bounded summary. It includes the asset, reviewed reading count and procedure reference. It excludes attachments, prompts, generated hypotheses and reviewer notes. The default retention is 30 days, configurable from 1 to 365. Expired or revoked memory is excluded from new retrieval. Revocation clears the reusable summary.
+- Only the supervisor who approved eligible internal work may publish a bounded summary. It includes the asset, reviewed reading count and procedure reference. It excludes attachments, prompts, generated hypotheses and reviewer notes. The default retention is 30 days, configurable from 1 to 365. When an investigation requests prior cases, it can use the three newest eligible summaries for its asset, department and project. Expired or revoked memory is excluded from new retrieval. Revocation clears the reusable summary.
 - Model context is bounded. The server omits ledger entries above the configured model classification ceiling. Type only information appropriate for the selected model into a free-text request.
 
 ## Failure and recovery
