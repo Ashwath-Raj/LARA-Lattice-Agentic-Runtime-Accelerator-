@@ -1,173 +1,150 @@
-from fastapi import APIRouter, Depends, status
-from typing import List, Dict, Any
+from typing import Annotated, Literal
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, Header
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
 from backend.app.schemas.api import TaskCreate, TaskAccepted, TaskResponse
 from backend.app.services.orchestrator import OrchestratorService
+from backend.app.services.audit import now_iso
+from backend.app.services.retrieval import DeterministicKnowledgeRetrievalEngine
+from backend.app.services.access import require_task, visible, project_task, visible_events
+from backend.app.services.workflow import TERMINAL, event
+from backend.app.services.policy import entitled
 from backend.app.core.dependencies import get_current_principal
 from backend.app.domain.models import Principal
-from backend.app.core.errors import NotFoundError
+from backend.app.core.errors import ConflictError, PolicyDeniedError
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 orchestrator = OrchestratorService()
+repo, audit = orchestrator.repo, orchestrator.audit
+Actor = Annotated[Principal, Depends(get_current_principal)]
+RequestKey = Annotated[str | None, Header(alias="Idempotency-Key", min_length=8, max_length=100)]
 
-@router.get("", response_model=List[TaskResponse])
-def list_tasks(principal: Principal = Depends(get_current_principal)):
-    tasks = orchestrator.repo.list("tasks")
-    tasks = [t for t in tasks if t.get("tenant_id", "demo-enterprise") == principal.tenant_id]
 
-    if "operator" in principal.roles and "supervisor" not in principal.roles and "runtime_admin" not in principal.roles and "auditor" not in principal.roles:
-        tasks = [t for t in tasks if t.get("created_by") == principal.principal_id]
-
+@router.get("", response_model=list[TaskResponse])
+def list_tasks(principal: Actor):
+    tasks = repo.list("tasks", {"tenant_id": principal.tenant_id})
     return [
-        TaskResponse(
-            task_id=t["task_id"],
-            title=t.get("title"),
-            prompt=t["prompt"],
-            status=t["status"],
-            trace_id=t["trace_id"],
-            created_at=t["created_at"],
-            updated_at=t.get("updated_at", t["created_at"]),
-            created_by=t.get("created_by", principal.principal_id),
-            result=t.get("result"),
-            approvals=t.get("approvals")
-        )
-        for t in tasks
+        project_task(repo, principal, orchestrator.expire_if_needed(t), summary=True)
+        for t in sorted(tasks, key=lambda t: t["created_at"], reverse=True)
+        if visible(principal, t)
     ]
 
-@router.post("", response_model=TaskAccepted, status_code=status.HTTP_202_ACCEPTED)
-def create_task(req: TaskCreate, principal: Principal = Depends(get_current_principal)):
-    task = orchestrator.create_task(
-        principal=principal,
-        prompt=req.prompt,
-        title=req.title,
-        incident_id=req.incident_id
-    )
-    return TaskAccepted(
-        task_id=task["task_id"],
-        status=task["status"],
-        trace_id=task["trace_id"],
-        created_at=task["created_at"]
-    )
+
+@router.get("/catalogue")
+def catalogue(principal: Actor):
+    return DeterministicKnowledgeRetrievalEngine(repo).catalogue(principal)
+
+
+@router.post("", response_model=TaskAccepted, status_code=202)
+def create_task(req: TaskCreate, principal: Actor, request_key: RequestKey = None):
+    return orchestrator.create_task(principal, **req.model_dump(), idempotency_key=request_key)
+
 
 @router.get("/{task_id}", response_model=TaskResponse)
-def get_task(task_id: str, principal: Principal = Depends(get_current_principal)):
-    task = orchestrator.get_task(task_id)
-    if not task:
-        raise NotFoundError(f"Task {task_id} not found")
+def get_task(task_id: str, principal: Actor):
+    task = orchestrator.expire_if_needed(require_task(repo, principal, task_id))
+    return project_task(repo, principal, task)
 
-    # Tenant scoping
-    if task.get("tenant_id") != principal.tenant_id:
-        raise NotFoundError(f"Task {task_id} not found")  # Do not leak cross-tenant existence
-
-    # Resource-level access: creator, supervisor in same dept, or admin/auditor
-    if task.get("created_by") != principal.principal_id:
-        if "supervisor" not in principal.roles and "runtime_admin" not in principal.roles and "auditor" not in principal.roles:
-            raise NotFoundError(f"Task {task_id} not found")
-
-    return TaskResponse(
-        task_id=task["task_id"],
-        title=task.get("title"),
-        prompt=task["prompt"],
-        status=task["status"],
-        trace_id=task["trace_id"],
-        created_at=task["created_at"],
-        updated_at=task["updated_at"],
-        created_by=task["created_by"],
-        result=task.get("result"),
-        approvals=task.get("approvals")
-    )
 
 @router.get("/{task_id}/events")
-def get_task_events(task_id: str, principal: Principal = Depends(get_current_principal)):
-    task = orchestrator.get_task(task_id)
-    if not task:
-        raise NotFoundError(f"Task {task_id} not found")
-
-    if task.get("tenant_id") != principal.tenant_id:
-        raise NotFoundError(f"Task {task_id} not found")
-
-    if task.get("created_by") != principal.principal_id:
-        if "supervisor" not in principal.roles and "runtime_admin" not in principal.roles and "auditor" not in principal.roles:
-            raise NotFoundError(f"Task {task_id} not found")
-
-    events = orchestrator.audit.list_events(task_id=task_id, tenant_id=principal.tenant_id)
-    return events
-
-@router.post("/{task_id}/run", response_model=TaskResponse)
-def run_task(task_id: str, principal: Principal = Depends(get_current_principal)):
-    task = orchestrator.get_task(task_id)
-    if not task:
-        raise NotFoundError(f"Task {task_id} not found")
-
-    if task.get("tenant_id") != principal.tenant_id:
-        raise NotFoundError(f"Task {task_id} not found")
-
-    if task.get("created_by") != principal.principal_id and "runtime_admin" not in principal.roles:
-        raise NotFoundError(f"Task {task_id} not found")
-
-    # If already completed or cancelled, reject re-run
-    if task.get("status") in ["COMPLETED", "CANCELLED"]:
-        from backend.app.core.errors import ConflictError
-        raise ConflictError(f"Task {task_id} is already in terminal state '{task.get('status')}'")
-
-    orchestrator.execute_task_pipeline(task_id, principal)
-    updated_task = orchestrator.get_task(task_id)
-
-    return TaskResponse(
-        task_id=updated_task["task_id"],
-        title=updated_task.get("title"),
-        prompt=updated_task["prompt"],
-        status=updated_task["status"],
-        trace_id=updated_task["trace_id"],
-        created_at=updated_task["created_at"],
-        updated_at=updated_task["updated_at"],
-        created_by=updated_task["created_by"],
-        result=updated_task.get("result"),
-        approvals=updated_task.get("approvals")
+def get_task_events(task_id: str, principal: Actor):
+    require_task(repo, principal, task_id)
+    return visible_events(
+        repo, principal, audit.list_events(task_id=task_id, tenant_id=principal.tenant_id)
     )
+
+
+@router.post("/{task_id}/run", response_model=TaskAccepted, status_code=202)
+def rerun(task_id: str, principal: Actor, request_key: RequestKey = None):
+    task = orchestrator.expire_if_needed(require_task(repo, principal, task_id))
+    if task["status"] not in TERMINAL or task["status"] == "BLOCKED_POLICY":
+        raise ConflictError("Finish this investigation or submit a new authorised request")
+    if task["created_by"] != principal.principal_id:
+        raise PolicyDeniedError("Only the initiating identity can start a new attempt")
+    return orchestrator.create_task(
+        principal,
+        task["prompt"],
+        title=task["title"],
+        incident_id=task["incident_id"],
+        asset_id=task["asset_id"],
+        purpose=task["purpose"],
+        request_maintenance=task["request_maintenance"],
+        attachment_ids=task["attachment_ids"],
+        previous=task,
+        idempotency_key=request_key,
+    )
+
 
 @router.post("/{task_id}/cancel", response_model=TaskResponse)
-def cancel_task(task_id: str, principal: Principal = Depends(get_current_principal)):
-    task = orchestrator.get_task(task_id)
-    if not task:
-        raise NotFoundError(f"Task {task_id} not found")
+def cancel_task(task_id: str, principal: Actor):
+    task = orchestrator.cancel(require_task(repo, principal, task_id), principal)
+    return project_task(repo, principal, task)
 
-    if task.get("tenant_id") != principal.tenant_id:
-        raise NotFoundError(f"Task {task_id} not found")
 
-    if task.get("created_by") != principal.principal_id and "runtime_admin" not in principal.roles:
-        raise NotFoundError(f"Task {task_id} not found")
-
-    from datetime import datetime, timezone
-    from backend.app.core.errors import ConflictError
-    if task.get("status") in ["COMPLETED", "FAILED", "CANCELLED"]:
-        raise ConflictError(f"Cannot cancel task in terminal state '{task.get('status')}'")
-
-    now = datetime.now(timezone.utc).isoformat()
-    orchestrator.repo.update("tasks", task_id, {
-        "status": "CANCELLED",
-        "updated_at": now
-    })
-
-    orchestrator.audit.record_event(
-        event_type="TASK_CANCELLED",
-        principal_id=principal.principal_id,
+@router.get("/{task_id}/bundle")
+def export_bundle(task_id: str, principal: Actor):
+    task = get_task(task_id, principal)
+    if task.get("redacted") or not task.get("result"):
+        raise PolicyDeniedError("An authorised result is required to export evidence")
+    audit.record_event(
+        "BUNDLE_EXPORTED",
+        principal.principal_id,
+        tenant_id=principal.tenant_id,
+        trace_id=task["trace_id"],
         task_id=task_id,
-        trace_id=task.get("trace_id"),
-        action="task.cancel",
+        action="task.export",
         policy_decision="ALLOW",
-        reason_code="USER_CANCELLED"
+    )
+    return JSONResponse(
+        {
+            "format": "lara.work-package.v1",
+            "exported_at": now_iso(),
+            "notice": "Maintenance submission is simulated. No equipment control or production dispatch.",
+            "task": TaskResponse.model_validate(task).model_dump(mode="json"),
+            "events": list(reversed(get_task_events(task_id, principal))),
+        },
+        headers={"Content-Disposition": f'attachment; filename="lara-{task_id}.json"'},
     )
 
-    updated_task = orchestrator.get_task(task_id)
-    return TaskResponse(
-        task_id=updated_task["task_id"],
-        title=updated_task.get("title"),
-        prompt=updated_task["prompt"],
-        status=updated_task["status"],
-        trace_id=updated_task["trace_id"],
-        created_at=updated_task["created_at"],
-        updated_at=updated_task["updated_at"],
-        created_by=updated_task["created_by"],
-        result=updated_task.get("result"),
-        approvals=updated_task.get("approvals")
+
+class Feedback(BaseModel):
+    target: Literal["agent:research", "agent:analysis", "agent:verification"]
+    message: str = Field(min_length=10, max_length=800)
+
+
+@router.post("/{task_id}/feedback", status_code=201)
+def feedback(task_id: str, payload: Feedback, principal: Actor):
+    task = get_task(task_id, principal)
+    if task.get("redacted") or not entitled(principal, "feedback.submit"):
+        raise PolicyDeniedError("Feedback requires access to the underlying work")
+    if task["status"] not in TERMINAL | {"AWAITING_APPROVAL"}:
+        raise ConflictError("Wait for an investigation result before submitting feedback")
+    signal = {
+        "failure_id": f"sig_{uuid4().hex[:16]}",
+        "task_id": task_id,
+        "tenant_id": principal.tenant_id,
+        "trace_id": task["trace_id"],
+        "agent_id": payload.target,
+        "created_at": now_iso(),
+        "observed_output": payload.message.strip(),
+        "failure_type": "REVIEWER_FEEDBACK",
+        "synthetic": task["synthetic"],
+        "reported_by": principal.principal_id,
+    }
+    audit.commit(
+        {("signals", signal["failure_id"]): signal},
+        {},
+        event(
+            audit,
+            task,
+            "REVIEWER_FEEDBACK",
+            actor=principal.principal_id,
+            resource_id=signal["failure_id"],
+            action="feedback.submit",
+            details={"agent_id": payload.target},
+        ),
     )
+    return {"signal_id": signal["failure_id"]}

@@ -44,12 +44,14 @@ def project_task(repo, p, task, *, summary=False):
     # changed after inference, withhold generated derivatives as well as raw evidence.
     view = {**task}
     view.pop("worker_id", None)
+    view.pop("credential_version", None)
     if not can_read_work(p, task):
         view.update(
             prompt="",
             title="Restricted investigation",
             result=None,
             attachment_ids=[],
+            attachments=[],
             route=None,
             plan=None,
             redacted=True,

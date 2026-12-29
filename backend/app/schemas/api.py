@@ -1,7 +1,7 @@
 from typing import Optional, List, Dict, Any
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, AliasChoices, ConfigDict
+from backend.app.services.planning import Purpose, WorkPlan
 from backend.app.domain.models import (
-    Principal,
     PolicyDecisionEnum,
     ApprovalDecisionEnum,
     TaskStatusEnum,
@@ -18,9 +18,6 @@ class ErrorDetail(BaseModel):
 
 class ErrorResponse(BaseModel):
     error: ErrorDetail
-
-
-from pydantic import BaseModel, Field, AliasChoices
 
 
 class DemoLoginRequest(BaseModel):
@@ -50,11 +47,15 @@ class DemoLoginResponse(BaseModel):
 
 
 class TaskCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    purpose: Purpose | None = None
+    asset_id: str | None = Field(None, pattern=r"^[a-zA-Z0-9_.-]{1,64}$")
+    request_maintenance: bool | None = None
     title: Optional[str] = Field(default=None, max_length=120)
     prompt: str = Field(
         validation_alias=AliasChoices("prompt", "task_intent"), min_length=10, max_length=4000
     )
-    incident_id: Optional[str] = None
+    incident_id: str | None = Field(None, pattern=r"^[a-zA-Z0-9_.-]{1,64}$")
     attachment_ids: Optional[List[str]] = Field(default_factory=list, max_length=5)
 
 
@@ -66,16 +67,39 @@ class ToolExecuteRequest(BaseModel):
 
 class TaskAccepted(BaseModel):
     task_id: str
-    status: str
+    status: TaskStatusEnum
     trace_id: str
     created_at: str
 
 
 class TaskResponse(BaseModel):
+    purpose: Purpose
+    tenant_id: str
+    project: str
+    department: str
+    owner_name: str
+    synthetic: bool
+    attempt: int
+    classification: str
+    previous_task_id: str | None = None
+    active_agent: str | None = None
+    agent_versions: dict[str, str] = Field(default_factory=dict)
+    request_maintenance: bool
+    request_id: str
+    asset_id: str | None = None
+    incident_id: str | None = None
+    redacted: bool = False
+    attachment_ids: list[str] = Field(default_factory=list)
+    attachments: list[dict] = Field(default_factory=list)
+    error: dict | None = None
+    deadline: str
+    finished_at: str | None = None
+    plan: WorkPlan | None = None
+    route: dict | None = None
     task_id: str
     title: Optional[str] = None
     prompt: str
-    status: str
+    status: TaskStatusEnum
     trace_id: str
     created_at: str
     updated_at: str
