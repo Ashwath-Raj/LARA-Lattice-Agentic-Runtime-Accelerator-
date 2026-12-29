@@ -1,7 +1,7 @@
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 
 
 class ClassificationLevel(StrEnum):
@@ -60,6 +60,7 @@ class EvolutionStatusEnum(StrEnum):
 
 
 class Principal(BaseModel):
+    _session_id: str | None = PrivateAttr(default=None)
     principal_id: str
     display_name: str
     roles: list[str]
@@ -118,31 +119,3 @@ class AuditEvent(BaseModel):
     policy_decision: str | None = None
     reason_code: str | None = None
     details: dict[str, Any] = Field(default_factory=dict)
-
-
-class ResearchEvidence(BaseModel):
-    source_id: str
-    claim: str
-    confidence: float = Field(ge=0.0, le=1.0)
-
-
-class ResearchAgentOutput(BaseModel):
-    agent: str = "research_agent"
-    evidence: list[ResearchEvidence] = Field(default_factory=list)
-    unresolved_questions: list[str] = Field(default_factory=list)
-
-
-class AnalysisAgentOutput(BaseModel):
-    agent: str = "analysis_agent"
-    root_cause: str | None = None
-    hypotheses: list[str] = Field(default_factory=list)
-    recommendation: str | None = None
-
-
-class VerificationAgentOutput(BaseModel):
-    agent: str = "verification_agent"
-    coverage_valid: bool
-    unsupported_claims: list[str] = Field(default_factory=list)
-    sop_revision_checked: bool
-    sop_reference: str
-    verification_status: str

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query
 
 from backend.app.core.dependencies import get_current_principal
 from backend.app.core.errors import NotFoundError
-from backend.app.domain.models import Principal
+from backend.app.domain.models import AuditEvent, Principal
 from backend.app.repositories.base import get_repository
 from backend.app.services.access import visible_events
 from backend.app.services.audit import AuditService
@@ -16,7 +16,7 @@ repo = get_repository()
 audit_service = AuditService(repo)
 
 
-@router.get("")
+@router.get("", response_model=list[AuditEvent])
 def query_events(
     task_id: str | None = None,
     principal_id: str | None = None,
@@ -47,7 +47,7 @@ def query_events(
     return visible_events(repo, principal, events)[offset : offset + limit]
 
 
-@router.get("/events/{event_id}")
+@router.get("/events/{event_id}", response_model=AuditEvent)
 def get_event(event_id: str, principal: Principal = Depends(get_current_principal)):
     event = repo.get("audit_events", event_id)
     result = visible_events(repo, principal, [event] if event else [])
@@ -71,7 +71,7 @@ def pilot_measures(
     )
 
 
-@router.get("/{trace_id}")
+@router.get("/{trace_id}", response_model=list[AuditEvent])
 def by_trace(trace_id: str, principal: Principal = Depends(get_current_principal)):
     return visible_events(
         repo, principal, audit_service.list_events(trace_id=trace_id, tenant_id=principal.tenant_id)

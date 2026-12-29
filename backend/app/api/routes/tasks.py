@@ -7,8 +7,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from backend.app.core.dependencies import get_current_principal
 from backend.app.core.errors import ConflictError, PolicyDeniedError
-from backend.app.domain.models import Principal
+from backend.app.domain.models import AuditEvent, Principal
 from backend.app.schemas.api import TaskAccepted, TaskCreate, TaskResponse
+from backend.app.schemas.work import ReportOption
 from backend.app.services.access import project_task, require_task, visible, visible_events
 from backend.app.services.audit import now_iso
 from backend.app.services.measures import measure
@@ -34,7 +35,7 @@ def list_tasks(principal: Actor):
     ]
 
 
-@router.get("/catalogue")
+@router.get("/catalogue", response_model=dict[str, list[ReportOption]])
 def catalogue(principal: Actor):
     return DeterministicKnowledgeRetrievalEngine(repo).catalogue(principal)
 
@@ -50,7 +51,7 @@ def get_task(task_id: str, principal: Actor):
     return project_task(repo, principal, task)
 
 
-@router.get("/{task_id}/events")
+@router.get("/{task_id}/events", response_model=list[AuditEvent])
 def get_task_events(task_id: str, principal: Actor):
     require_task(repo, principal, task_id)
     return visible_events(
@@ -144,7 +145,7 @@ class Feedback(BaseModel):
     message: str = Field(min_length=10, max_length=800)
 
 
-@router.post("/{task_id}/feedback", status_code=201)
+@router.post("/{task_id}/feedback", status_code=201, response_model=dict[str, str])
 def feedback(task_id: str, payload: Feedback, principal: Actor):
     task = get_task(task_id, principal)
     if task.get("redacted") or not entitled(principal, "feedback.submit"):

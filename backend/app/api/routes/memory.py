@@ -10,6 +10,7 @@ from backend.app.core.dependencies import get_current_principal
 from backend.app.core.errors import ConflictError, NotFoundError, PolicyDeniedError
 from backend.app.domain.models import Principal
 from backend.app.repositories.base import get_repository
+from backend.app.schemas.work import ApprovedMemory
 from backend.app.services.access import project_task, require_task
 from backend.app.services.audit import AuditService, now_iso
 from backend.app.services.policy import PolicyEngine, matches_work
@@ -38,7 +39,7 @@ def can_read(p):
     )
 
 
-@router.get("")
+@router.get("", response_model=list[ApprovedMemory])
 def approved_memories(
     principal: Principal = Depends(get_current_principal), asset_id: str | None = None
 ):
@@ -54,7 +55,7 @@ def approved_memories(
     ]
 
 
-@router.post("/from-task/{task_id}", status_code=201)
+@router.post("/from-task/{task_id}", status_code=201, response_model=ApprovedMemory)
 def release(task_id: str, req: Release, principal: Principal = Depends(get_current_principal)):
     task = require_task(repo, principal, task_id)
     if (
@@ -123,7 +124,7 @@ def release(task_id: str, req: Release, principal: Principal = Depends(get_curre
     return record
 
 
-@router.post("/{memory_id}/revoke")
+@router.post("/{memory_id}/revoke", response_model=dict[str, str])
 def revoke(memory_id: str, req: Revocation, principal: Principal = Depends(get_current_principal)):
     key = ("memory", memory_id)
     record = repo.get(*key)

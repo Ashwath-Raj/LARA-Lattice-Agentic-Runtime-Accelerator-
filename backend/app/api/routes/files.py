@@ -10,6 +10,7 @@ from backend.app.core.dependencies import get_current_principal
 from backend.app.core.errors import NotFoundError, PolicyDeniedError, ValidationError
 from backend.app.domain.models import Principal
 from backend.app.repositories.base import get_repository
+from backend.app.schemas.work import Attachment
 from backend.app.services.access import project_task, require_task
 from backend.app.services.attachments import (
     filename,
@@ -26,7 +27,7 @@ repo = get_repository()
 audit = AuditService(repo)
 
 
-@router.post("/upload", status_code=201)
+@router.post("/upload", status_code=201, response_model=Attachment)
 def upload_file(
     file: UploadFile = File(...), principal: Principal = Depends(get_current_principal)
 ):

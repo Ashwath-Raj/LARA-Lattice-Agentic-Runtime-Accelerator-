@@ -8,7 +8,14 @@ from backend.app.domain.models import (
     TaskStatusEnum,
 )
 from backend.app.schemas.highways import RouteResolveResponse
+from backend.app.schemas.work import (
+    Attachment,
+    InvestigationResult,
+    VerificationResult,
+    WorkPackage,
+)
 from backend.app.services.planning import Purpose, WorkPlan
+from backend.app.services.retrieval import EvidenceItem
 
 
 class ErrorDetail(BaseModel):
@@ -96,7 +103,7 @@ class TaskResponse(BaseModel):
     inspection_id: str | None = None
     redacted: bool = False
     attachment_ids: list[str] = Field(default_factory=list)
-    attachments: list[dict] = Field(default_factory=list)
+    attachments: list[Attachment] = Field(default_factory=list)
     error: dict | None = None
     deadline: str
     finished_at: str | None = None
@@ -110,8 +117,8 @@ class TaskResponse(BaseModel):
     created_at: str
     updated_at: str
     created_by: str
-    result: dict[str, Any] | None = None
-    approvals: list[Any] | None = None
+    result: InvestigationResult | None = None
+    approvals: list[str] | None = None
 
 
 class PolicyRequest(BaseModel):
@@ -137,6 +144,26 @@ class ApprovalDecisionRequest(BaseModel):
 
 
 class ApprovalResponse(BaseModel):
+    tenant_id: str
+    project: str
+    department: str
+    trace_id: str
+    title: str
+    owner_name: str
+    asset_id: str | None = None
+    is_simulated: bool
+    risk: str
+    policy_id: str
+    reason_code: str
+    decision_id: str
+    package_hash: str
+    created_at: str
+    expires_at: str
+    can_decide: bool
+    redacted: bool
+    work_package: WorkPackage | None = None
+    evidence: list[EvidenceItem] | None = None
+    verification: VerificationResult | None = None
     approval_id: str
     task_id: str
     action: str

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 
 from backend.app.core.dependencies import get_current_principal
 from backend.app.core.errors import PolicyDeniedError
-from backend.app.domain.models import Principal
+from backend.app.domain.models import AuditEvent, Principal
 from backend.app.repositories.base import get_repository
 from backend.app.schemas.api import PrincipalResponse
 from backend.app.services.access import visible_events
@@ -21,12 +21,12 @@ def list_principals(principal: Principal = Depends(get_current_principal)):
     return repo.list("principals", {"tenant_id": principal.tenant_id})
 
 
-@router.get("/permissions")
+@router.get("/permissions", response_model=dict[str, list[str]])
 def permissions(principal: Principal = Depends(get_current_principal)):
     return {r: sorted(ROLE_PERMISSIONS[r]) for r in principal.roles}
 
 
-@router.get("/decisions")
+@router.get("/decisions", response_model=list[AuditEvent])
 def list_decisions(
     task_id: str | None = None, principal: Principal = Depends(get_current_principal)
 ):
