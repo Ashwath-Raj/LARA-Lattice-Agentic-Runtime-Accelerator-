@@ -21,8 +21,8 @@ from backend.app.services.audit import AuditService, now_iso, request_context, t
 from backend.app.services.highways import HighwayResolver
 from backend.app.services.identity import IdentityService
 from backend.app.services.planning import AGENTS, WorkPlan, make_plan
-from backend.app.services.policy import PolicyEngine, LEVELS, entitled
-from backend.app.services.retrieval import fingerprint
+from backend.app.services.policy import PolicyEngine, LEVELS, entitled, read_action
+from backend.app.services.retrieval import fingerprint, memory_dependencies
 from backend.app.services.workflow import RUNNING, event, expired, transition
 from backend.app.tools.gateway import ToolGateway
 
@@ -201,6 +201,7 @@ class OrchestratorService:
             and task["route"]["graph_version"] != self.highways.get_version(p)["version"]
         ):
             raise PolicyDeniedError("Routing changed during execution. Start a new investigation.")
+        memory_dependencies(self.repo, p, task)
         return p
 
     def _scope(self, task, p, agent, version, parent=None, sources=None, tools=None):
@@ -225,7 +226,7 @@ class OrchestratorService:
         )
         ctx = {"task_id": task["task_id"], "delegation": scope}
         for action, resource in [("agent.execute", agent)] + [
-            ("source.read", key) for key in scope.allowed_sources
+            (read_action(key), key) for key in scope.allowed_sources
         ]:
             if self.policy.evaluate(p, action, resource, task["purpose"], ctx).decision != "ALLOW":
                 raise PolicyDeniedError("The delegated evidence boundary has changed")

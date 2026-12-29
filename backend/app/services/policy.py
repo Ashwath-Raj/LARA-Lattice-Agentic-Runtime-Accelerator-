@@ -58,6 +58,10 @@ ROLE_PERMISSIONS = {
 }
 
 
+def read_action(source_id):
+    return "memory.read" if source_id.startswith("memory:") else "source.read"
+
+
 def entitled(p, action):
     return any(action in ROLE_PERMISSIONS.get(role, ()) for role in p.roles)
 
@@ -163,7 +167,10 @@ class PolicyEngine:
                 or scope.task_id != ctx.get("task_id")
                 or scope.purpose != purpose
                 or datetime.fromisoformat(scope.expires_at) <= datetime.now(timezone.utc)
-                or (resource_id.startswith("source:") and resource_id not in scope.allowed_sources)
+                or (
+                    resource_id.startswith(("source:", "memory:"))
+                    and resource_id not in scope.allowed_sources
+                )
                 or (resource_id.startswith("tool:") and resource_id not in scope.allowed_tools)
                 or (resource_id.startswith("agent:") and resource_id != scope.agent_id)
             ):

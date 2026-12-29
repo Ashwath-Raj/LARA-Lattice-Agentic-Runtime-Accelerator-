@@ -8,6 +8,7 @@ from backend.app.services.highways import HighwayResolver
 from backend.app.services.identity import IdentityService
 from backend.app.services.planning import WorkPlan
 from backend.app.services.policy import PolicyEngine
+from backend.app.services.retrieval import memory_dependencies
 from backend.app.services.workflow import event, expired, transition
 from backend.app.tools.gateway import ToolGateway
 
@@ -168,14 +169,17 @@ class ApprovalService:
                     "Routing changed after this draft. Request a new investigation."
                 )
             checks[meta_key] = meta
+            checks.update(memory_dependencies(self.repo, p, task))
             for identifier in (p.principal_id, task["created_by"]):
                 principal_key = ("principals", identifier)
                 checks[principal_key] = self.repo.get(*principal_key)
             identity = IdentityService(self.repo)
             owner = identity.get_principal(task["created_by"])
+            supervisor = identity.get_principal(p.principal_id)
             if (
                 not owner
-                or identity.get_principal(p.principal_id) != type(p).model_validate(p.model_dump())
+                or not supervisor
+                or supervisor.model_dump() != p.model_dump()
                 or owner.credential_version != task["credential_version"]
                 or not can_read_work(owner, task)
                 or self.policy.evaluate(

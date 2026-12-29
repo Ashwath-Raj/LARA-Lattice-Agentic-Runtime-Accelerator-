@@ -12,7 +12,7 @@ from backend.app.repositories.base import get_repository, tenant_key
 from backend.app.services.attachments import owned_attachment
 from backend.app.services.audit import AuditService, now_iso
 from backend.app.services.planning import make_plan
-from backend.app.services.policy import PolicyEngine, LEVELS, clearance, matches_work
+from backend.app.services.policy import PolicyEngine, LEVELS, clearance, matches_work, read_action
 
 
 def fingerprint(data):
@@ -138,6 +138,29 @@ def compare_observations(observation, asset):
     return rows, errors
 
 
+def memory_dependencies(repo, p, task):
+    """Revalidate recalled context at each new delegation and at the decision boundary."""
+    dependencies = {}
+    for item in (task.get("result") or {}).get("retrieved_evidence", []):
+        if not item["source_id"].startswith("memory:"):
+            continue
+        key = ("memory", item["location"])
+        row = repo.get(*key)
+        if (
+            not row
+            or not matches_work(p, row)
+            or row["status"] != "APPROVED"
+            or row["asset_id"] != task["asset_id"]
+            or datetime.fromisoformat(row["expires_at"]) <= datetime.now(timezone.utc)
+            or fingerprint(row) != item["provenance"]["sha256"]
+        ):
+            raise PolicyDeniedError(
+                "Recalled case context expired or changed. Start a fresh investigation."
+            )
+        dependencies[key] = row
+    return dependencies
+
+
 class DeterministicKnowledgeRetrievalEngine:
     def __init__(self, repo=None, policy_engine=None, audit_service=None):
         self.repo = repo or get_repository()
@@ -147,7 +170,7 @@ class DeterministicKnowledgeRetrievalEngine:
     def _open(self, p, source_id, purpose, *, task_id=None, trace_id=None, scope=None):
         key = tenant_key(p.tenant_id, source_id)
         node = self.repo.get("graph_nodes", key)
-        action = "memory.read" if source_id.startswith("memory:") else "source.read"
+        action = read_action(source_id)
         decision = self.policy.evaluate(
             p, action, source_id, purpose, {"node": node, "task_id": task_id, "delegation": scope}
         )

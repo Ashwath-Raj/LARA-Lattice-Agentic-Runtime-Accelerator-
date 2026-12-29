@@ -5,6 +5,7 @@ from backend.app.services.policy import (
     clearance,
     matches_work,
     valid_subject,
+    read_action,
     entitled,
     LEVELS,
     PolicyEngine,
@@ -65,7 +66,7 @@ def project_task(repo, p, task, *, summary=False):
     elif task.get("route"):
         policy = PolicyEngine(repo)
         for source in task["route"]["permitted_sources"]:
-            if policy.evaluate(p, "source.read", source, task["purpose"]).decision != "ALLOW":
+            if policy.evaluate(p, read_action(source), source, task["purpose"]).decision != "ALLOW":
                 view.update(result=None, route=None, plan=None, redacted=True)
                 break
     return view

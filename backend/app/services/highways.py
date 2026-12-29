@@ -231,6 +231,7 @@ class HighwayResolver:
         queue = deque()
         if plan.workflow_id in nodes and not plan.blocked_action:
             queue.append(([plan.workflow_id], []))
+        truncated = False
         explored = 0
         while queue and explored < settings.GRAPH_MAX_PATHS:
             path, links = queue.popleft()
@@ -244,7 +245,11 @@ class HighwayResolver:
             if len(links) >= settings.GRAPH_MAX_DEPTH:
                 continue
             for target, edge in adjacency[path[-1]]:
-                if target not in path and len(queue) + explored < settings.GRAPH_MAX_PATHS:
+                if target in path:
+                    continue
+                if len(queue) + explored >= settings.GRAPH_MAX_PATHS:
+                    truncated = True
+                else:
                     queue.append((path + [target], links + [edge]))
         selected, alternatives = [], []
         for cap in plan.required_capabilities + plan.optional_capabilities:
@@ -261,13 +266,13 @@ class HighwayResolver:
         other_nodes = {n for item in alternatives for n in item["path"]} - set(chosen)
         if plan.blocked_action:
             excluded = [{"reason_code": "PHYSICAL_ACTUATION_UNSUPPORTED"}]
-        if queue:
+        if queue or truncated:
             excluded.append({"reason_code": "TRAVERSAL_BOUND"})
         components = {
             k: round(sum(c["score_components"][k] for c in selected) / max(1, len(selected)), 4)
             for k in weights
         }
-        sources = [k for k in chosen if nodes[k]["type"] == "source"]
+        sources = [k for k in chosen if nodes[k]["type"] in {"source", "memory"}]
         return {
             "route_id": f"route_{uuid4().hex[:16]}",
             "task_id": task_id,
