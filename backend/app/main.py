@@ -32,6 +32,7 @@ from backend.app.api.routes import (
 from backend.app.core.config import settings
 from backend.app.core.errors import LARAError
 from backend.app.core.logging import setup_logging
+from backend.app.schemas.api import ErrorResponse
 from backend.app.services.audit import request_context, trace_context
 
 setup_logging()
@@ -54,6 +55,8 @@ async def lifespan(app):
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
+    summary="Role-scoped investigations, evidence routes and supervised simulations",
+    description="Use the session cookie after signing in. The browser never receives a model credential. All maintenance submissions are simulated.",
     lifespan=lifespan,
     docs_url=None if settings.production else "/docs",
     redoc_url=None if settings.production else "/redoc",
@@ -185,7 +188,20 @@ for module in (
     files,
     tools,
 ):
-    app.include_router(module.router, prefix="/api/v1")
+    app.include_router(
+        module.router,
+        prefix="/api/v1",
+        responses={
+            422: {
+                "model": ErrorResponse,
+                "description": "Request outside the accepted schema or limits",
+            },
+            "default": {
+                "model": ErrorResponse,
+                "description": "Runtime error, including the request and trace IDs",
+            },
+        },
+    )
 app.include_router(health.router, include_in_schema=False)
 
 static_dir = Path(__file__).resolve().parent / "static"
