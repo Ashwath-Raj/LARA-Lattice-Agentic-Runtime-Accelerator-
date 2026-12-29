@@ -58,18 +58,31 @@ class OrchestratorService:
         self.registry = AgentRegistry(self.repo)
         self.identity = IdentityService(self.repo)
         self.tools = ToolGateway(self.repo, self.policy, self.audit)
-        self.executor = ThreadPoolExecutor(
-            max_workers=settings.LARA_MODEL_CONCURRENCY, thread_name_prefix="lara"
-        )
-
         self._scheduled: set[str] = set()
         self._lock = Lock()
+        self._executor: ThreadPoolExecutor | None = None
+        self.start_workers()
+
+    def start_workers(self):
+        with self._lock:
+            if self._executor is None:
+                self._executor = ThreadPoolExecutor(
+                    max_workers=settings.LARA_MODEL_CONCURRENCY, thread_name_prefix="lara"
+                )
+
+    def stop_workers(self, *, wait=False):
+        with self._lock:
+            executor, self._executor = self._executor, None
+        # Callbacks acquire the same lock when a pending item is cancelled.
+        if executor is not None:
+            executor.shutdown(wait=wait, cancel_futures=True)
 
     def schedule(self, task_id):
         # The durable queue is authoritative. Keep local backlog bounded and
         # avoid duplicate futures when multiple sweeps see the same queued row.
         with self._lock:
-            if task_id in self._scheduled or len(self._scheduled) >= 64:
+            executor = self._executor
+            if executor is None or task_id in self._scheduled or len(self._scheduled) >= 64:
                 return
             self._scheduled.add(task_id)
 
@@ -80,7 +93,7 @@ class OrchestratorService:
                 logger.error("Execution worker stopped", extra={"task_id": task_id})
 
         try:
-            self.executor.submit(self.execute_task_pipeline, task_id).add_done_callback(release)
+            executor.submit(self.execute_task_pipeline, task_id).add_done_callback(release)
         except RuntimeError:
             with self._lock:
                 self._scheduled.discard(task_id)

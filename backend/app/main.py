@@ -41,15 +41,18 @@ logger = logging.getLogger("lara.runtime")
 
 @asynccontextmanager
 async def lifespan(app):
-    await asyncio.to_thread(tasks.orchestrator.recover)
-    maintenance = asyncio.create_task(tasks.orchestrator.maintain_queue())
+    tasks.orchestrator.start_workers()
     try:
-        yield
+        await asyncio.to_thread(tasks.orchestrator.recover)
+        maintenance = asyncio.create_task(tasks.orchestrator.maintain_queue())
+        try:
+            yield
+        finally:
+            maintenance.cancel()
+            with suppress(asyncio.CancelledError):
+                await maintenance
     finally:
-        maintenance.cancel()
-        with suppress(asyncio.CancelledError):
-            await maintenance
-        tasks.orchestrator.executor.shutdown(wait=False, cancel_futures=True)
+        tasks.orchestrator.stop_workers()
 
 
 app = FastAPI(
